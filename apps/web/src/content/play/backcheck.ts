@@ -161,7 +161,10 @@ export const backcheck = playTree({
       [
         {
           title: 'Tu vas vers le 8',
-          moves: { me: { path: [P(21, 21)] }, a1: { path: [P(14, 16)], style: 'small' } },
+          moves: {
+            me: { path: [P(21, 21)], speed: 4.5 },
+            a1: { path: [P(14, 16)], style: 'small' },
+          },
         },
         { title: 'Le 9 tire', puck: { type: 'shot', target: P(4.3, 15.2) } },
         { title: 'Arrêt de ton gardien', puck: { type: 'take', by: 'g-home' } },

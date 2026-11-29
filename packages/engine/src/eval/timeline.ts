@@ -1,4 +1,4 @@
-import { smoothRamp, easings } from '../math/easing';
+import { easings, rampProgress } from '../math/easing';
 import { pointAtDistance, samplePath, tangentAtDistance, type SampledPath } from '../math/path';
 import {
   angleOf,
@@ -50,6 +50,13 @@ interface CompiledMove {
   readonly duration: number;
   readonly style: CarryStyle;
   readonly backwards: boolean;
+  /** Accélère au départ (false = arrive lancé de l'étape précédente). */
+  readonly rampIn: boolean;
+  /** Freine à l'arrivée (false = enchaîne sur l'étape suivante). */
+  readonly rampOut: boolean;
+  /** Dribble continu avec l'étape précédente / suivante (même style, sans arrêt). */
+  readonly dribbleIn: boolean;
+  readonly dribbleOut: boolean;
 }
 
 type CompiledPuck =
@@ -213,6 +220,16 @@ export class ScenarioTimeline implements FrameSource {
     if (action && action.type === 'pass') carriers.add(action.to);
     if (action && action.type === 'loose' && action.pickup) carriers.add(action.pickup);
 
+    // 1. Vitesses naturelles (selon le rôle, le palet, le style).
+    type Raw = {
+      path: SampledPath;
+      start: number;
+      natural: number;
+      style: CarryStyle;
+      backwards: boolean;
+      fixedSpeed: boolean;
+    };
+    const raw = new Map<string, Raw>();
     let movesEnd = 0;
     for (const [playerId, move] of Object.entries(step.moves)) {
       const player = this.players.get(playerId);
@@ -226,18 +243,67 @@ export class ScenarioTimeline implements FrameSource {
       const speed =
         move.speed ?? naturalSpeed(player.role, carriers.has(playerId), style, backwards);
       const delay = Math.max(0, move.delay ?? 0);
-      moves.set(playerId, { path, start: delay, duration: path.length / speed, style, backwards });
+      // Les gardiens réagissent à leur rythme : ils ne sont pas synchronisés avec les joueurs de champ.
+      const fixedSpeed = move.speed !== undefined || player.role === 'goalie';
+      raw.set(playerId, {
+        path,
+        start: delay,
+        natural: path.length / speed,
+        style,
+        backwards,
+        fixedSpeed,
+      });
       movesEnd = Math.max(movesEnd, delay + path.length / speed);
     }
 
-    let duration = step.duration ?? Math.max(PHYSICS.minStepDuration, movesEnd + PHYSICS.stepHold);
-    if (step.duration !== undefined) {
-      // Durée imposée : on compresse les mouvements trop longs.
-      for (const [id, m] of moves) {
-        const available = Math.max(0.2, duration - m.start);
-        if (m.duration > available) moves.set(id, { ...m, duration: available });
-      }
+    // 2. Qui enchaîne sans s'arrêter avec l'étape précédente / suivante ?
+    const prevStep = this.steps[index - 1];
+    const nextRaw = this.scenario.steps[index + 1];
+    const continuesOut = (id: string) => {
+      const n = nextRaw?.moves[id];
+      return !!n && n.path.length > 0 && !(n.delay && n.delay > 0);
+    };
+    const continuesIn = (id: string, r: Raw) => {
+      const pm = prevStep?.moves.get(id);
+      return !!pm && r.start === 0 && !pm.rampOut;
+    };
+    const anyContinue = [...raw.keys()].some(continuesOut);
+
+    // 3. Durée de l'étape : pas de pause finale si quelqu'un continue de bouger.
+    const hold = anyContinue ? 0 : PHYSICS.stepHold;
+    let duration = step.duration ?? Math.max(PHYSICS.minStepDuration, movesEnd + hold);
+
+    // 4. Tout le monde arrive en même temps (un trajet court est parcouru plus lentement).
+    const syncEnd = anyContinue ? duration : Math.min(movesEnd, duration);
+    const timed = new Map<string, { start: number; duration: number }>();
+    for (const [id, r] of raw) {
+      let d = r.fixedSpeed ? r.natural : syncEnd - r.start;
+      d = Math.max(0.2, Math.min(d, duration - r.start));
+      timed.set(id, { start: r.start, duration: d });
     }
+
+    const buildMoves = (finalDuration: number) => {
+      for (const [id, r] of raw) {
+        const t = timed.get(id)!;
+        const endsAtStepEnd = Math.abs(t.start + t.duration - finalDuration) < 1e-3;
+        const cin = continuesIn(id, r);
+        const cout = continuesOut(id) && endsAtStepEnd;
+        const pm = prevStep?.moves.get(id);
+        const nextStyle = nextRaw?.moves[id]?.style ?? DEFAULT_CARRY_STYLE;
+        moves.set(id, {
+          path: r.path,
+          start: t.start,
+          duration: t.duration,
+          style: r.style,
+          backwards: r.backwards,
+          rampIn: !cin,
+          rampOut: !cout,
+          dribbleIn: cin && pm?.style === r.style,
+          dribbleOut: cout && nextStyle === r.style,
+        });
+      }
+    };
+    buildMoves(duration);
 
     const partial: CompiledStep = {
       index,
@@ -261,6 +327,8 @@ export class ScenarioTimeline implements FrameSource {
     if (actionEnd + PHYSICS.stepHold > duration) {
       duration =
         step.duration !== undefined ? Math.max(duration, actionEnd) : actionEnd + PHYSICS.stepHold;
+      // L'étape s'allonge : ceux qui avaient fini avant freinent normalement.
+      buildMoves(duration);
     }
     return { ...partial, duration, puck };
   }
@@ -438,7 +506,7 @@ export class ScenarioTimeline implements FrameSource {
     const startPos = step.start.positions[p.id] ?? p.pos;
     const m = step.moves.get(p.id);
     if (m) {
-      const u = smoothRamp(this.moveProgress(m, loc.local));
+      const u = rampProgress(this.moveProgress(m, loc.local), m.rampIn, m.rampOut);
       return pointAtDistance(m.path, m.path.length * u);
     }
     if (this.isAutoGuarding(p, step)) {
@@ -508,10 +576,13 @@ export class ScenarioTimeline implements FrameSource {
     if (!step) return this.initial.facings[p.id] ?? defaultFacing(p.team);
     const m = step.moves.get(p.id);
     if (!m) return this.stationaryFacing(p, loc);
-    const before = this.stationaryFacing(p, this.locAt(step, m.start));
+    // Arrivé lancé de l'étape précédente : on garde sa direction (pas de demi-tour parasite).
+    const before = m.rampIn
+      ? this.stationaryFacing(p, this.locAt(step, m.start))
+      : (step.start.facings[p.id] ?? defaultFacing(p.team));
     if (loc.local < m.start) return this.stationaryFacing(p, loc);
     const moveTangent = (local: number) => {
-      const u = smoothRamp(this.moveProgress(m, local));
+      const u = rampProgress(this.moveProgress(m, local), m.rampIn, m.rampOut);
       const tan = tangentAtDistance(m.path, m.path.length * u);
       const a = angleOf(tan);
       return m.backwards ? a + Math.PI : a;
@@ -550,9 +621,14 @@ export class ScenarioTimeline implements FrameSource {
     const m = loc.step?.moves.get(p.id);
     if (!carrying || !m) return undefined;
     const elapsed = loc.local - m.start;
-    if (elapsed <= 0 || elapsed >= m.duration) return undefined;
-    const env = clamp01(Math.min(elapsed, m.duration - elapsed) / PHYSICS.dribbleRamp);
-    return { style: m.style, time: elapsed, envelope: env };
+    if (elapsed < 0 || elapsed > m.duration) return undefined;
+    // Le dribble ne s'interrompt pas entre deux étapes enchaînées (même style) :
+    // phase sur le temps global, pas de montée/descente aux jonctions.
+    const fromStart = m.dribbleIn ? Infinity : elapsed;
+    const toEnd = m.dribbleOut ? Infinity : m.duration - elapsed;
+    const env = clamp01(Math.min(fromStart, toEnd) / PHYSICS.dribbleRamp);
+    if (env <= 0) return undefined;
+    return { style: m.style, time: loc.global, envelope: env };
   }
 
   /**

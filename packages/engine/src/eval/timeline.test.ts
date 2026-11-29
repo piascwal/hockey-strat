@@ -137,4 +137,57 @@ describe('ScenarioTimeline', () => {
     for (let t = 0; t < tl.duration; t += 0.02) tl.frameAt(t).threats.forEach((id) => seen.add(id));
     expect(seen.has('d1')).toBe(true);
   });
+
+  it('dans une étape, tous les joueurs arrivent en même temps (trajet court = plus lent)', () => {
+    const tl = compileScenario(
+      scenario({
+        puck: null,
+        steps: [
+          createStep({
+            moves: { me: { path: [{ x: 30, y: 15 }] }, mate: { path: [{ x: 23, y: 8 }] } },
+          }),
+        ],
+      }),
+    );
+    const m = tl.steps[0]!.moves;
+    const endMe = m.get('me')!.start + m.get('me')!.duration;
+    const endMate = m.get('mate')!.start + m.get('mate')!.duration;
+    expect(endMate).toBeCloseTo(endMe);
+    // À mi-parcours, le joueur au trajet court bouge encore.
+    const mid = tl.frameAt(endMe * 0.8);
+    expect(mid.players.mate!.moving).toBe(true);
+  });
+
+  it('un joueur qui enchaîne deux étapes ne s’arrête pas à la jonction', () => {
+    const tl = compileScenario(
+      scenario({
+        steps: [
+          createStep({ moves: { me: { path: [{ x: 18, y: 15 }], style: 'small' } } }),
+          createStep({ moves: { me: { path: [{ x: 26, y: 18 }], style: 'small' } } }),
+        ],
+      }),
+    );
+    const s0 = tl.steps[0]!;
+    // Pas de pause en fin d'étape quand on continue.
+    expect(s0.duration).toBeCloseTo(s0.moves.get('me')!.duration);
+    const t = tl.stepStartTime(1);
+    const dt = 0.05;
+    const speedBefore =
+      distance(tl.frameAt(t - dt).players.me!.pos, tl.frameAt(t).players.me!.pos) / dt;
+    const speedAfter =
+      distance(tl.frameAt(t).players.me!.pos, tl.frameAt(t + dt).players.me!.pos) / dt;
+    expect(speedBefore).toBeGreaterThan(2);
+    expect(speedAfter).toBeGreaterThan(2);
+    // Le palet (dribble) ne saute pas à la jonction.
+    const jump = distance(tl.frameAt(t - 0.005).puck!.pos, tl.frameAt(t + 0.005).puck!.pos);
+    expect(jump).toBeLessThan(0.15);
+  });
+
+  it('sans étape suivante, le joueur freine et la position finale reste visible un instant', () => {
+    const tl = compileScenario(
+      scenario({ steps: [createStep({ moves: { me: { path: [{ x: 18, y: 15 }] } } })] }),
+    );
+    const s0 = tl.steps[0]!;
+    expect(s0.duration).toBeGreaterThan(s0.moves.get('me')!.duration);
+  });
 });

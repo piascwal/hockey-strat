@@ -40,6 +40,13 @@ crosse adverse sur le palet — ni porté, ni pendant une passe ou un tir — qu
 pas de joueurs qui se traversent, pas de but qui passe à travers le gardien). Pour ajouter une action : un fichier dans
 `apps/web/src/content/play/` puis l’ajouter à `PLAY_TREES`.
 
+### Rythme des déplacements
+
+Dans une étape, **tous les joueurs qui bougent arrivent en même temps** : un trajet court est parcouru plus
+lentement (les gardiens et les déplacements à vitesse imposée gardent leur propre rythme). Un joueur qui
+**continue de bouger à l’étape suivante** ne freine pas et ne s’arrête pas à la jonction ; son dribble et son
+orientation restent continus. La petite pause de fin d’étape n’existe que si plus personne ne bouge ensuite.
+
 ## Utilisation (au doigt)
 
 | Geste                       | Effet                                                                                                                          |
