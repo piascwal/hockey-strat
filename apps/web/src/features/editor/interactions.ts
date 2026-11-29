@@ -26,6 +26,10 @@ export type HitTarget =
   | { kind: 'player'; id: string }
   | { kind: 'puck' }
   | { kind: 'marker'; id: string }
+  /** Trajet d'un joueur dessiné dans l'étape courante. */
+  | { kind: 'path'; playerId: string }
+  /** Flèche de passe / tir / palet libre de l'étape courante. */
+  | { kind: 'puckAction' }
   | { kind: 'empty' };
 
 export function hitTest(
@@ -33,6 +37,8 @@ export function hitTest(
   scenario: Scenario,
   p: Vec2,
   tolerance: { player: number; puck: number },
+  timeline?: ScenarioTimeline,
+  stepIndex = -1,
 ): HitTarget {
   let best: { id: string; d: number } | null = null;
   for (const [id, pf] of Object.entries(frame.players)) {
@@ -44,7 +50,28 @@ export function hitTest(
   if (best) return { kind: 'player', id: best.id };
   const marker = scenario.markers.find((m) => distance(m.pos, p) <= tolerance.puck);
   if (marker) return { kind: 'marker', id: marker.id };
+  const step = timeline?.steps[stepIndex];
+  if (step) {
+    const near = (pts: readonly Vec2[]) => polylineDistance(pts, p) <= tolerance.puck * 0.8;
+    const a = step.puck;
+    if (a.type !== 'none') {
+      const to = a.type === 'shot' ? a.target : a.to ? (frame.players[a.to]?.pos ?? null) : null;
+      const pts = a.path ? a.path.points : to ? [a.origin, to] : [];
+      if (pts.length > 1 && near(pts)) return { kind: 'puckAction' };
+    }
+    for (const [id, m] of step.moves) {
+      if (near(m.path.points)) return { kind: 'path', playerId: id };
+    }
+  }
   return { kind: 'empty' };
+}
+
+function polylineDistance(points: readonly Vec2[], p: Vec2): number {
+  let best = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    best = Math.min(best, distanceToSegment(p, points[i - 1]!, points[i]!));
+  }
+  return best;
 }
 
 export function playerAt(

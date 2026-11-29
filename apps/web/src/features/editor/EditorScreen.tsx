@@ -3,17 +3,17 @@ import {
   CARRY_STYLE_LABELS,
   compileScenario,
   insertStep,
-  setMove,
   type CarryStyle,
 } from '@hockey-strat/engine';
 import { Board, type BoardHandle } from '../board/Board';
 import { FrameLayer, Puck } from '../board/FrameLayer';
 import { PEN_COLORS } from '../board/colors';
-import { Icon } from '../../shared/ui/Icon';
+import { Icon, type IconName } from '../../shared/ui/Icon';
 import { toast } from '../../shared/ui/Toast';
 import { PlaybackBar } from '../playback/PlaybackBar';
 import { usePlayback } from '../playback/usePlayback';
 import { GoalBurst } from '../playback/GoalBurst';
+import { ActionBar } from './ActionBar';
 import { editFrame } from './interactions';
 import { buildMenu } from './menus';
 import { DrawingLayer, MarkersLayer } from './overlays/DrawingLayer';
@@ -25,15 +25,31 @@ import { useEditorGestures, type LongPressInfo } from './useEditorGestures';
 
 type SheetKind = 'step' | 'decision' | 'rename' | 'settings' | null;
 
-const STYLE_ICONS: Record<CarryStyle, string> = { small: '〰️', wide: '🌊', carry: '➖' };
+const STYLE_ICONS: Record<CarryStyle, IconName> = {
+  small: 'wave-small',
+  wide: 'wave-wide',
+  carry: 'carry',
+};
 const STYLE_ORDER: CarryStyle[] = ['small', 'wide', 'carry'];
 
+/** Plein écran du navigateur quand il est disponible (Android, ordinateur). */
+function setFullscreen(on: boolean) {
+  try {
+    if (on && !document.fullscreenElement)
+      void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    if (!on && document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+  } catch {
+    /* non supporté (iPhone) : le mode patinoire seule fonctionne quand même */
+  }
+}
+
 export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
-  const { doc, stepIndex, mode, tool, prefs, selectedId, past, future } = useEditor();
+  const { doc, stepIndex, mode, tool, prefs, selection, past, future } = useEditor();
   const { setStep, setMode, setTool, setPrefs, undo, redo, apply } = useEditor.getState();
   const board = useRef<BoardHandle>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: RadialItem[] } | null>(null);
   const [sheet, setSheet] = useState<SheetKind>(null);
+  const [immersive, setImmersive] = useState(false);
 
   const timeline = useMemo(() => compileScenario(doc), [doc]);
   const { state: pbState, playback } = usePlayback(timeline, {
@@ -84,6 +100,18 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
     else if (!playback.state.playing && playback.state.time === 0) playback.play();
   }, [mode, playback, doc.id]);
 
+  useEffect(() => {
+    const onFs = () => !document.fullscreenElement && setImmersive(false);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const toggleImmersive = (on: boolean) => {
+    setImmersive(on);
+    setMenu(null);
+    setFullscreen(on);
+  };
+
   const startPlay = () => {
     if (doc.steps.length === 0) {
       toast('Ajoute une étape (bouton +) pour animer la stratégie');
@@ -104,97 +132,81 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
     if (id) setStep(stepIndex + 1);
   };
 
-  const selectedMove = shownStep && selectedId ? shownStep.moves[selectedId] : undefined;
-  const selectedIsCarrier =
-    selectedId != null &&
-    stepIndex >= 0 &&
-    timeline.stateBeforeStep(stepIndex).carrier === selectedId;
-  const styleTarget =
-    selectedMove && selectedIsCarrier ? (selectedMove.style ?? 'small') : prefs.carryStyle;
   const cycleStyle = () => {
-    const next = STYLE_ORDER[(STYLE_ORDER.indexOf(styleTarget) + 1) % STYLE_ORDER.length]!;
+    const next = STYLE_ORDER[(STYLE_ORDER.indexOf(prefs.carryStyle) + 1) % STYLE_ORDER.length]!;
     setPrefs({ carryStyle: next });
-    if (selectedMove && selectedIsCarrier && shownStep && selectedId) {
-      apply((s) => setMove(s, shownStep.id, selectedId, { ...selectedMove, style: next }));
-    }
-    toast(CARRY_STYLE_LABELS[next]);
+    toast(`Prochains trajets avec le palet : ${CARRY_STYLE_LABELS[next].toLowerCase()}`);
   };
 
-  const helpVisible = !playing && doc.steps.length === 0 && !prefs.seenHelp;
+  const helpVisible = !playing && !immersive && doc.steps.length === 0 && !prefs.seenHelp;
+  const selectedPlayerId = selection?.kind === 'player' ? selection.id : null;
 
   return (
     <div className="screen">
-      <div className="topbar">
-        <button className="icon-btn" onClick={onOpenMenu} aria-label="Menu">
-          <Icon name="menu" />
-        </button>
-        <button className="title" onClick={() => setSheet('rename')}>
-          {doc.title}
-        </button>
-        {!playing && (
-          <>
-            <button
-              className={`icon-btn ${tool !== 'move' ? 'active' : ''}`}
-              onClick={() => setTool(tool === 'move' ? 'pen' : 'move')}
-              aria-label="Stylo"
-            >
-              <Icon name="pen" />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={undo}
-              disabled={!past.length}
-              aria-label="Annuler"
-            >
-              <Icon name="undo" />
-            </button>
-            <button
-              className="icon-btn"
-              onClick={redo}
-              disabled={!future.length}
-              aria-label="Refaire"
-            >
-              <Icon name="redo" />
-            </button>
-          </>
-        )}
-        <button
-          className={`icon-btn ${prefs.view !== 'full' ? 'active' : ''}`}
-          onClick={() =>
-            setPrefs({
-              view: prefs.view === 'full' ? 'attack' : prefs.view === 'attack' ? 'defense' : 'full',
-            })
-          }
-          aria-label="Zoom sur une zone"
-          title={
-            prefs.view === 'full'
-              ? 'Zoom zone d’attaque'
-              : prefs.view === 'attack'
-                ? 'Zoom notre zone'
-                : 'Toute la glace'
-          }
-        >
-          <Icon name="zoom" />
-        </button>
-        <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Affichage">
-          <Icon name="settings" />
-        </button>
-      </div>
+      {!immersive && (
+        <div className="topbar">
+          <button className="icon-btn" onClick={onOpenMenu} aria-label="Menu">
+            <Icon name="menu" />
+          </button>
+          <button className="title" onClick={() => setSheet('rename')}>
+            {doc.title}
+          </button>
+          {!playing && (
+            <>
+              <button
+                className={`icon-btn ${tool !== 'move' ? 'active' : ''}`}
+                onClick={() => setTool(tool === 'move' ? 'pen' : 'move')}
+                aria-label="Stylo"
+              >
+                <Icon name="pen" />
+              </button>
+              <button
+                className="icon-btn"
+                onClick={undo}
+                disabled={!past.length}
+                aria-label="Annuler"
+              >
+                <Icon name="undo" />
+              </button>
+              <button
+                className="icon-btn"
+                onClick={redo}
+                disabled={!future.length}
+                aria-label="Refaire"
+              >
+                <Icon name="redo" />
+              </button>
+            </>
+          )}
+          <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Affichage">
+            <Icon name="settings" />
+          </button>
+          <button
+            className="icon-btn"
+            onClick={() => toggleImmersive(true)}
+            aria-label="Patinoire seule"
+          >
+            <Icon name="immersive" />
+          </button>
+        </div>
+      )}
 
       <div className="board-wrap">
-        <Caption
-          playing={playing}
-          stepIndex={shownStepIndex}
-          title={shownStep?.title}
-          note={shownStep?.note}
-          hasDecision={!!shownStep?.decision}
-          onEdit={() => !playing && stepIndex >= 0 && setSheet('step')}
-        />
+        {!immersive && (
+          <Caption
+            playing={playing}
+            stepIndex={shownStepIndex}
+            title={shownStep?.title}
+            note={shownStep?.note}
+            hasDecision={!!shownStep?.decision}
+            onEdit={() => !playing && stepIndex >= 0 && setSheet('step')}
+          />
+        )}
         <Board
           ref={board}
           surface={timeline.surface}
           view={prefs.view}
-          {...(playing ? { onPointerDown: () => playback.toggle() } : handlers)}
+          {...(playing ? { onTap: () => playback.toggle(), panWithOneFinger: true } : handlers)}
         >
           <MarkersLayer markers={(live.preview ?? doc).markers} />
           <DrawingLayer
@@ -207,20 +219,25 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
             }
           />
           {!playing && prefs.notation && stepIndex >= 0 && (
-            <PathOverlay timeline={shownTimeline} stepIndex={stepIndex} endFrame={frame} />
+            <PathOverlay
+              timeline={shownTimeline}
+              stepIndex={stepIndex}
+              endFrame={frame}
+              selection={selection}
+            />
           )}
           <FrameLayer
             roster={shownTimeline.roster}
             frame={frame}
             reach={prefs.reach}
-            selectedId={playing ? null : selectedId}
+            selectedId={playing ? null : selectedPlayerId}
           />
           {live.puckAt && <Puck pos={live.puckAt} />}
         </Board>
 
         {playing && <GoalBurst events={timeline.events} time={pbState.time} />}
 
-        {!playing && tool !== 'move' && (
+        {!immersive && !playing && tool !== 'move' && (
           <div className="floating bottom-left">
             {PEN_COLORS.map((c) => (
               <button
@@ -237,31 +254,67 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
             <button
               className={`chip-btn ${prefs.penArrow ? 'active' : ''}`}
               onClick={() => setPrefs({ penArrow: !prefs.penArrow })}
+              aria-label="Flèche au bout du trait"
             >
-              ➜
+              <Icon name="arrow-right" size={22} />
             </button>
             <button
               className={`chip-btn ${tool === 'eraser' ? 'active' : ''}`}
               onClick={() => setTool(tool === 'eraser' ? 'pen' : 'eraser')}
               aria-label="Gomme"
             >
-              <Icon name="eraser" />
+              <Icon name="eraser" size={22} />
             </button>
             <button
               className="chip-btn active"
               onClick={() => setTool('move')}
               aria-label="Terminer le dessin"
             >
-              <Icon name="check" />
+              <Icon name="check" size={22} />
             </button>
           </div>
         )}
 
-        {!playing && tool === 'move' && stepIndex >= 0 && (
+        {!immersive && !playing && tool === 'move' && stepIndex >= 0 && selection && (
+          <ActionBar selection={selection} timeline={timeline} stepIndex={stepIndex} />
+        )}
+
+        {!immersive && !playing && tool === 'move' && stepIndex >= 0 && !selection && (
           <div className="floating bottom-left">
-            <button className="chip-btn" onClick={cycleStyle} title="Conduite de palet">
-              <span style={{ fontSize: 20 }}>{STYLE_ICONS[styleTarget]}</span>
-              {CARRY_STYLE_LABELS[styleTarget]}
+            <button
+              className="chip-btn"
+              onClick={cycleStyle}
+              title="Conduite de palet des prochains trajets"
+            >
+              <Icon name={STYLE_ICONS[prefs.carryStyle]} size={22} />
+              {CARRY_STYLE_LABELS[prefs.carryStyle]}
+            </button>
+          </div>
+        )}
+
+        {immersive && (
+          <div className="floating bottom-right immersive-controls">
+            {playing ? (
+              <button
+                className="chip-btn"
+                onClick={() => playback.toggle()}
+                aria-label={pbState.playing ? 'Pause' : 'Lecture'}
+              >
+                <Icon name={pbState.playing ? 'pause' : 'play'} size={22} />
+              </button>
+            ) : (
+              doc.steps.length > 0 && (
+                <button className="chip-btn" onClick={startPlay} aria-label="Lecture">
+                  <Icon name="play" size={22} />
+                </button>
+              )
+            )}
+            <button
+              className="chip-btn"
+              onClick={() => toggleImmersive(false)}
+              aria-label="Revenir au menu et à l’édition"
+            >
+              <Icon name="exit-immersive" size={22} />
             </button>
           </div>
         )}
@@ -270,16 +323,27 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
           <div className="help-overlay">
             <div className="help-card" style={{ pointerEvents: 'auto' }}>
               <b>Comment ça marche ?</b>
-              <br />
-              👆 <b>Glisse</b> un joueur pour le placer
-              <br />✋ <b>Appui long</b> n’importe où : outils, ajouter des joueurs, stylo…
-              <br />➕ Ajoute une <b>étape</b>, puis glisse les joueurs : leur trajet est dessiné
-              <br />⚫ Glisse le <b>palet</b> sur un joueur = passe, dans la cage = tir
-              <br />
-              ▶️ <b>Lecture</b> pour voir toute la stratégie
+              <ul className="help-list">
+                <li>
+                  <Icon name="ally" size={20} /> <b>Glisse</b> un joueur pour le placer
+                </li>
+                <li>
+                  <Icon name="stop" size={20} /> <b>Appui long</b> : outils, joueurs, stylo…
+                </li>
+                <li>
+                  <Icon name="plus" size={20} /> Ajoute une <b>étape</b>, puis glisse les joueurs
+                </li>
+                <li>
+                  <Icon name="puck" size={20} /> Glisse le <b>palet</b> sur un joueur ou dans la
+                  cage
+                </li>
+                <li>
+                  <Icon name="zoom" size={20} /> <b>Deux doigts</b> pour zoomer
+                </li>
+              </ul>
               <div style={{ textAlign: 'right', marginTop: 8 }}>
                 <button className="btn primary" onClick={() => setPrefs({ seenHelp: true })}>
-                  Compris !
+                  Compris
                 </button>
               </div>
             </div>
@@ -287,56 +351,61 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
         )}
       </div>
 
-      {playing ? (
-        <PlaybackBar
-          state={pbState}
-          playback={playback}
-          stops={timeline.stops}
-          speed={prefs.speed}
-          onSpeed={(speed) => setPrefs({ speed })}
-          stepByStep={prefs.stepByStep}
-          onStepByStep={(stepByStep) => setPrefs({ stepByStep })}
-          onClose={() => {
-            setMode('edit');
-            setStep(Math.max(-1, frame.stepIndex));
-          }}
-        />
-      ) : (
-        <div className="stepbar">
-          <div className="steps-scroll">
-            <button
-              className={`step-chip ${stepIndex === -1 ? 'selected' : ''}`}
-              onClick={() => setStep(-1)}
-            >
-              Départ
-            </button>
-            {doc.steps.map((s, i) => (
+      {!immersive &&
+        (playing ? (
+          <PlaybackBar
+            state={pbState}
+            playback={playback}
+            stops={timeline.stops}
+            speed={prefs.speed}
+            onSpeed={(speed) => setPrefs({ speed })}
+            stepByStep={prefs.stepByStep}
+            onStepByStep={(stepByStep) => setPrefs({ stepByStep })}
+            onClose={() => {
+              setMode('edit');
+              setStep(Math.max(-1, frame.stepIndex));
+            }}
+          />
+        ) : (
+          <div className="stepbar">
+            <div className="steps-scroll">
               <button
-                key={s.id}
-                className={`step-chip ${stepIndex === i ? 'selected' : ''}`}
-                onClick={() => (stepIndex === i ? setSheet('step') : setStep(i))}
-                title={s.title}
+                className={`step-chip ${stepIndex === -1 ? 'selected' : ''}`}
+                onClick={() => setStep(-1)}
               >
-                {i + 1}
-                {s.decision && <span className="badge">❓</span>}
+                Départ
               </button>
-            ))}
-            <button
-              className="step-chip add"
-              onClick={() => {
-                addStep();
-                if (!prefs.seenHelp) setPrefs({ seenHelp: true });
-              }}
-              aria-label="Ajouter une étape"
-            >
-              ＋
+              {doc.steps.map((s, i) => (
+                <button
+                  key={s.id}
+                  className={`step-chip ${stepIndex === i ? 'selected' : ''}`}
+                  onClick={() => (stepIndex === i ? setSheet('step') : setStep(i))}
+                  title={s.title}
+                >
+                  {i + 1}
+                  {s.decision && (
+                    <span className="badge">
+                      <Icon name="quiz" size={14} />
+                    </span>
+                  )}
+                </button>
+              ))}
+              <button
+                className="step-chip add"
+                onClick={() => {
+                  addStep();
+                  if (!prefs.seenHelp) setPrefs({ seenHelp: true });
+                }}
+                aria-label="Ajouter une étape"
+              >
+                <Icon name="plus" size={22} />
+              </button>
+            </div>
+            <button className="play-btn" onClick={startPlay} aria-label="Lecture">
+              <Icon name="play" />
             </button>
           </div>
-          <button className="play-btn" onClick={startPlay} aria-label="Lecture">
-            <Icon name="play" />
-          </button>
-        </div>
-      )}
+        ))}
 
       {menu && (
         <RadialMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />
@@ -389,7 +458,8 @@ function Caption({
       style={playing ? { pointerEvents: 'none' } : undefined}
     >
       <div className="cap-title">
-        {stepIndex + 1}. {title || 'Étape sans titre'} {hasDecision && !playing ? '❓' : ''}
+        {stepIndex + 1}. {title || 'Étape sans titre'}{' '}
+        {hasDecision && !playing && <Icon name="quiz" size={16} />}
       </div>
       {note ? (
         <div className="cap-note">{note}</div>

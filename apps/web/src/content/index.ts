@@ -1,5 +1,5 @@
 import type { Scenario } from '@hockey-strat/engine';
-import { QUIZZES } from './quizzes';
+import { QUIZZES, QUIZ_PACKS, type QuizPack } from './quizzes';
 import { defenseBetween } from './scenarios/defenseBetween';
 import { dribbleDemo } from './scenarios/dribbleDemo';
 import { escapeTurn } from './scenarios/escapeTurn';
@@ -21,7 +21,7 @@ export const EXAMPLES: Scenario[] = [
   defenseBetween,
 ];
 
-export { QUIZZES };
+export { QUIZZES, QUIZ_PACKS, type QuizPack };
 export { TIPS, SOURCES } from './tips';
 
 const BUILTIN_IDS = new Set([...EXAMPLES, ...QUIZZES].map((s) => s.id));

@@ -63,6 +63,8 @@ export class MatchSimulation {
   time = 0;
   private readonly rng: Rng;
   private pause = 0;
+  /** Temps restant pendant lequel le gardien garde le palet avant de relancer. */
+  private goalieHold = 0;
 
   constructor(options: SimOptions = {}) {
     this.surface = getSurface(options.surface ?? 'ice');
@@ -142,10 +144,24 @@ export class MatchSimulation {
       const dv = clampLength(sub(clampLength(desired, maxSpeed), a.vel), accel * dt);
       a.vel = add(a.vel, dv);
       a.pos = clampToSurface(this.surface, add(a.pos, scale(a.vel, dt)), 0.8);
+      if (a.role === 'skater') a.pos = this.outsideCreases(a.pos);
       if (length(a.vel) > 0.4) a.facing = lerpAngle(a.facing, angleOf(a.vel), Math.min(1, dt * 8));
       else a.facing = lerpAngle(a.facing, angleOf(sub(this.puck.pos, a.pos)), Math.min(1, dt * 4));
     }
     this.updatePuck(dt);
+  }
+
+  /** Les joueurs de champ n'entrent pas dans la zone du gardien. */
+  private outsideCreases(p: Vec2): Vec2 {
+    for (const g of this.surface.goals) {
+      const r = 2;
+      const d = distance(p, g.center);
+      if (d < r) {
+        const dir = d > 1e-6 ? normalize(sub(p, g.center)) : { x: -Math.sign(g.depth), y: 0 };
+        return add(g.center, scale(dir, r));
+      }
+    }
+    return p;
   }
 
   private agent(id: string | null): SimAgent | undefined {
@@ -260,6 +276,12 @@ export class MatchSimulation {
     const carrier = this.agent(this.puck.carrier);
     if (carrier) {
       this.puck.pos = this.bladePuck(carrier);
+      if (carrier.role === 'goalie') {
+        // Le gardien a bloqué le palet : personne ne peut le lui prendre, il relance ensuite.
+        this.goalieHold -= dt;
+        if (this.goalieHold <= 0) this.tryPass(carrier);
+        return;
+      }
       // Tentative de récupération par un adversaire à portée de crosse.
       for (const d of this.agents) {
         if (d.team === carrier.team || d.cooldown > 0) continue;
@@ -301,7 +323,7 @@ export class MatchSimulation {
           this.events.push({ type: 'save', t: this.time, team: a.team, playerId: a.id });
         this.puck.carrier = a.id;
         this.puck.vel = vec(0, 0);
-        if (a.role === 'goalie') a.cooldown = 0;
+        if (a.role === 'goalie') this.goalieHold = 1.2;
         break;
       }
     }

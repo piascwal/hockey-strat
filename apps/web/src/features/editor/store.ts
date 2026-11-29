@@ -15,6 +15,9 @@ import { toast } from '../../shared/ui/Toast';
 export type Tool = 'move' | 'pen' | 'eraser';
 export type Mode = 'edit' | 'play';
 
+/** Élément sélectionné sur l'étape courante : un joueur (et son trajet) ou l'action du palet. */
+export type Selection = { kind: 'player'; id: string } | { kind: 'puck' };
+
 export interface Prefs {
   reach: ReachDisplay;
   view: ViewPreset;
@@ -48,7 +51,7 @@ interface EditorState {
   mode: Mode;
   tool: Tool;
   prefs: Prefs;
-  selectedId: string | null;
+  selection: Selection | null;
 
   /** Applique une modification (avec historique et sauvegarde automatique). */
   apply(fn: (s: Scenario) => Scenario): void;
@@ -60,7 +63,7 @@ interface EditorState {
   setMode(m: Mode): void;
   setTool(t: Tool): void;
   setPrefs(p: Partial<Prefs>): void;
-  select(id: string | null): void;
+  select(selection: Selection | null): void;
 }
 
 const HISTORY_LIMIT = 80;
@@ -80,7 +83,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   mode: 'edit',
   tool: 'move',
   prefs: initialPrefs,
-  selectedId: null,
+  selection: null,
 
   apply(fn) {
     const { doc, past } = get();
@@ -101,7 +104,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       stepIndex: opts?.stepIndex ?? -1,
       mode: opts?.mode ?? 'edit',
       tool: 'move',
-      selectedId: null,
+      selection: null,
     });
   },
 
@@ -140,10 +143,10 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
 
   setStep(i) {
-    set({ stepIndex: clampStep(i, get().doc), mode: 'edit', selectedId: null });
+    set({ stepIndex: clampStep(i, get().doc), mode: 'edit', selection: null });
   },
   setMode(mode) {
-    set({ mode, selectedId: null });
+    set({ mode, selection: null });
   },
   setTool(tool) {
     set({ tool });
@@ -151,8 +154,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   setPrefs(p) {
     set({ prefs: { ...get().prefs, ...p } });
   },
-  select(selectedId) {
-    set({ selectedId });
+  select(selection) {
+    set({ selection });
   },
 }));
 

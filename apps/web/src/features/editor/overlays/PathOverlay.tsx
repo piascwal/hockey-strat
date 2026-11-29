@@ -11,6 +11,7 @@ import {
 } from '@hockey-strat/engine';
 import { PlayerToken, Puck } from '../../board/FrameLayer';
 import { TEAM_COLORS } from '../../board/colors';
+import type { Selection } from '../store';
 
 /**
  * Notation classique des schémas de hockey :
@@ -23,10 +24,12 @@ export const PathOverlay = memo(function PathOverlay({
   timeline,
   stepIndex,
   endFrame,
+  selection,
 }: {
   timeline: ScenarioTimeline;
   stepIndex: number;
   endFrame: Frame;
+  selection?: Selection | null;
 }) {
   const step = timeline.steps[stepIndex];
   if (!step) return null;
@@ -41,8 +44,20 @@ export const PathOverlay = memo(function PathOverlay({
         const color = TEAM_COLORS[player.team].dark;
         const points = m.path.points;
         const withPuck = carriers.has(id);
+        const selected = selection?.kind === 'player' && selection.id === id;
         return (
           <g key={id}>
+            {selected && (
+              <path
+                d={polyline(points)}
+                fill="none"
+                stroke="#ff8a1f"
+                strokeWidth={0.9}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={0.35}
+              />
+            )}
             <PlayerToken
               ghost
               entry={player}
@@ -74,7 +89,7 @@ export const PathOverlay = memo(function PathOverlay({
           </g>
         );
       })}
-      <PuckActionPath step={step} endFrame={endFrame} />
+      <PuckActionPath step={step} endFrame={endFrame} selected={selection?.kind === 'puck'} />
     </g>
   );
 });
@@ -85,7 +100,15 @@ function carriersOf(step: CompiledStep): Set<string> {
   return s;
 }
 
-function PuckActionPath({ step, endFrame }: { step: CompiledStep; endFrame: Frame }) {
+function PuckActionPath({
+  step,
+  endFrame,
+  selected,
+}: {
+  step: CompiledStep;
+  endFrame: Frame;
+  selected?: boolean;
+}) {
   const a = step.puck;
   if (a.type === 'none') return null;
   const color = '#10233d';
@@ -97,6 +120,7 @@ function PuckActionPath({ step, endFrame }: { step: CompiledStep; endFrame: Fram
     const pts = a.path.points;
     return (
       <g>
+        {selected && <Halo points={pts} />}
         <path
           d={polyline(pts)}
           fill="none"
@@ -117,6 +141,7 @@ function PuckActionPath({ step, endFrame }: { step: CompiledStep; endFrame: Fram
     const off = (k: number) => pts.map((p) => ({ x: p.x + n.x * k, y: p.y + n.y * k }));
     return (
       <g>
+        {selected && <Halo points={pts} />}
         <path d={polyline(off(0.14))} stroke={color} strokeWidth={0.1} fill="none" />
         <path d={polyline(off(-0.14))} stroke={color} strokeWidth={0.1} fill="none" />
         <Arrowhead points={pts} color={color} size={0.7} />
@@ -126,6 +151,7 @@ function PuckActionPath({ step, endFrame }: { step: CompiledStep; endFrame: Fram
   }
   return (
     <g>
+      {selected && <Halo points={pts} />}
       <path
         d={polyline(pts)}
         stroke={color}
@@ -136,6 +162,20 @@ function PuckActionPath({ step, endFrame }: { step: CompiledStep; endFrame: Fram
       <Arrowhead points={pts} color={color} />
       <Puck pos={a.origin} ghost />
     </g>
+  );
+}
+
+function Halo({ points }: { points: readonly Vec2[] }) {
+  return (
+    <path
+      d={polyline(points)}
+      fill="none"
+      stroke="#ff8a1f"
+      strokeWidth={0.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      opacity={0.35}
+    />
   );
 }
 

@@ -15,6 +15,9 @@ Spécificités pour les enfants :
 - **Exemples** et **conseils** issus des programmes Hockey Canada (U9), USA Hockey (ADM) et FFHG.
 - Le gardien se place **automatiquement** entre le palet et sa cage.
 
+Quiz « Règles et principes FFHG » sur le format fédéral U9 / U11 (tiers de glace) : changement à la
+sonnerie, pas de charge, pas de hors-jeu, respect du gardien.
+
 Application **mobile d’abord** (portrait ou paysage : le terrain pivote), installable (PWA),
 données enregistrées sur l’appareil, partage par fichier.
 
@@ -106,7 +109,16 @@ Créer `apps/web/src/content/scenarios/monScenario.ts` avec les helpers de `buil
 Les tests de `content.test.ts` vérifient automatiquement qu’il compile, qu’il respecte le schéma
 et que, dans la « bonne » façon de faire, aucune crosse adverse ne touche le palet.
 
+## Icônes
+
+Icônes génériques : [Lucide](https://lucide.dev) (licence ISC, libre). Icônes de hockey (palet, crosse,
+gardien, plot, cage, dribbles, passe, tir) dessinées dans `apps/web/src/shared/ui/Icon.tsx` dans le même style
+(grille 24 px, trait 2 px, extrémités arrondies). Aucune emoji dans l’interface.
+
 ## Sources pédagogiques
+
+- [FFHG — cahier des charges des rencontres U9 / U11 / U13 (2025-26)](https://www.hockeyfrance.com/wp-content/uploads/2025/10/FFHG-2025.26_CAHIER-DES-CHARGES-U9_U11_U13-vFinale.pdf)
+- [FFHG — cahier des charges U9 / U11 / U13, ligue Sud-Est (pas de hors-jeu ni de dégagement interdit)](https://sud-est.ffhg.org/wp-content/uploads/2025/09/CAHIER-DES-CHARGES-U9_U11_U13-25-26-ZSE.pdf)
 
 - [Hockey Canada — M9 / U9 : compétences et points clés](https://www.hockeycanada.ca/en-ca/hockey-programs/coaching/under-9/coaches/skills)
 - [Hockey Canada — plans de pratique U9 (phase 2)](https://cdn.hockeycanada.ca/hockey-canada/Hockey-Programs/Coaching/u9-program/downloads/2022/u9-practice-plans-phase-2-f.pdf)

@@ -864,5 +864,96 @@ select {
   }
 }
 .toast {
-  bottom: calc(76px + var(--safe-bottom));
+  bottom: auto;
+  top: calc(56px + var(--safe-top));
+}
+
+/* ---------- Icônes ---------- */
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stars {
+  color: var(--focus);
+  display: flex;
+  gap: 6px;
+}
+.menu-list .emo,
+.quiz-option .emo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.quiz-feedback svg {
+  vertical-align: -4px;
+}
+.btn svg {
+  flex: 0 0 auto;
+}
+
+.zoom-reset {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: rgba(15, 39, 68, 0.8);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+}
+
+/* ---------- Barre d'action contextuelle ---------- */
+.action-bar {
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
+  border-radius: 24px;
+}
+.bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  padding: 0 8px;
+  font-size: 15px;
+}
+.bar-hint {
+  font-size: 13px;
+  opacity: 0.8;
+  padding: 0 6px;
+}
+.chip-btn.danger {
+  background: rgba(214, 58, 58, 0.22);
+  color: #ffd2d2;
+}
+.immersive-controls {
+  background: rgba(15, 39, 68, 0.55);
+}
+.help-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.help-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+.step-chip .badge {
+  color: var(--accent);
+}
+.pack-desc {
+  margin: 0 4px 8px;
+  font-size: 14px;
+  opacity: 0.8;
+}
+.pack-run {
+  width: 100%;
+  height: 50px;
+  margin-bottom: 10px;
 }

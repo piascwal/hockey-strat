@@ -129,14 +129,14 @@ function ScenarioCard({
       </div>
       <div className="card-actions">
         <button className="btn primary" onClick={onPlay}>
-          ▶ Voir
+          <Icon name="play" size={18} /> Voir
         </button>
         <button className="btn" onClick={onOpen}>
-          ✏️ Ouvrir
+          <Icon name="pen" size={18} /> Ouvrir
         </button>
         {onQuiz && (
           <button className="btn" onClick={onQuiz}>
-            ❓ Quiz
+            <Icon name="quiz" size={18} /> Quiz
           </button>
         )}
         {extra}

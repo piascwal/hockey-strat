@@ -37,7 +37,7 @@ export function SimScreen({ onBack }: { onBack(): void }) {
         </button>
       </div>
       <div className="board-wrap">
-        <Board surface={surface}>
+        <Board surface={surface} panWithOneFinger>
           <FrameLayer roster={match.source.roster} frame={frame} reach="none" />
         </Board>
         <GoalBurst events={match.source.events} time={state.time} />

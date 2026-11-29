@@ -52,9 +52,52 @@ export function pixelsPerMeter(g: SVGGraphicsElement): number {
 
 /** Choisit automatiquement la zone à afficher selon où se passe l'action. */
 export function autoView(surface: SurfaceSpec, xs: readonly number[]): ViewPreset {
-  if (xs.length === 0) return 'full';
+  // Petites surfaces (tiers de glace, roller) : on montre toujours tout.
+  if (xs.length === 0 || surface.length < 45) return 'full';
   const mid = surface.length / 2;
   if (Math.min(...xs) > mid - 3) return 'attack';
   if (Math.max(...xs) < mid + 3) return 'defense';
   return 'full';
+}
+
+/** viewBox courante (coordonnées « écran » du SVG, après rotation éventuelle). */
+export interface ViewBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export function parseViewBox(s: string): ViewBox {
+  const [x = 0, y = 0, w = 1, h = 1] = s.split(' ').map(Number);
+  return { x, y, w, h };
+}
+
+/** Position et échelle du contenu dans l'élément (preserveAspectRatio « meet », centré). */
+export function viewOrigin(
+  rect: { left: number; top: number; width: number; height: number },
+  v: ViewBox,
+) {
+  const scale = Math.min(rect.width / v.w, rect.height / v.h);
+  return {
+    scale,
+    left: rect.left + (rect.width - v.w * scale) / 2,
+    top: rect.top + (rect.height - v.h * scale) / 2,
+  };
+}
+
+/** Garde la vue zoomée à l'intérieur de la vue de base (et le zoom entre 1× et max). */
+export function clampView(v: ViewBox, base: ViewBox, maxZoom: number): ViewBox {
+  const w = Math.min(base.w, Math.max(base.w / maxZoom, v.w));
+  const h = (w * base.h) / base.w;
+  const x = Math.min(base.x + base.w - w, Math.max(base.x, v.x + (v.w - w) / 2));
+  const y = Math.min(base.y + base.h - h, Math.max(base.y, v.y + (v.h - h) / 2));
+  return { x, y, w, h };
+}
+
+/** Zoom de facteur k autour d'un point (en coordonnées de vue). */
+export function zoomView(v: ViewBox, around: { x: number; y: number }, k: number): ViewBox {
+  const w = v.w / k;
+  const h = v.h / k;
+  return { w, h, x: around.x - (around.x - v.x) / k, y: around.y - (around.y - v.y) / k };
 }

@@ -1,48 +1,324 @@
-/** Icônes SVG minimalistes (aucune dépendance externe). */
-const paths = {
-  play: 'M8 5v14l11-7z',
-  pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
-  undo: 'M12.5 8c-2.65 0-5.05 1-6.9 2.6L2 7v9h9l-3.62-3.62A7.95 7.95 0 0 1 20.5 16l2.37-.78A10.5 10.5 0 0 0 12.5 8z',
-  redo: 'M18.4 10.6A10.46 10.46 0 0 0 11.5 8 10.5 10.5 0 0 0 1.13 15.22L3.5 16a7.95 7.95 0 0 1 12.62-3.62L12.5 16h9V7z',
-  menu: 'M3 6h18v2H3zM3 11h18v2H3zM3 16h18v2H3z',
-  close:
-    'M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z',
-  prev: 'M6 6h2v12H6zm3.5 6 8.5 6V6z',
-  next: 'M16 6h2v12h-2zM6 18l8.5-6L6 6z',
-  settings:
-    'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z',
-  pen: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z',
-  eraser:
-    'M16.24 3.56 21.19 8.5a2 2 0 0 1 0 2.83L12 20.5H20v2H7.5l-4.69-4.69a2 2 0 0 1 0-2.83L13.41 3.56a2 2 0 0 1 2.83 0zM5.22 16.4 8.32 19.5h3.06l2.12-2.12-4.95-4.95z',
-  check: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z',
-  steps: 'M3 13h4v-2H3zm0 6h4v-2H3zm0-12h4V5H3zm6 6h12v-2H9zm0 6h12v-2H9zM9 5v2h12V5z',
-  back: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z',
-  zoom: 'M15.5 14h-.79l-.28-.27A6.5 6.5 0 1 0 14 15.5l.27.28v.79l5 4.99L20.49 19zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14zM10 7H9v2H7v1h2v2h1v-2h2V9h-2z',
-  speed:
-    'M12 4a9 9 0 0 0-7.8 13.5l1.7-1A7 7 0 1 1 19 12h2a9 9 0 0 0-9-8zm4.2 3.4L11 12.6a2 2 0 1 0 1.4 1.4l5.2-5.2z',
-} as const;
+import type { ComponentType, ReactNode, SVGProps } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpRight,
+  Ban,
+  Bell,
+  BookOpen,
+  Check,
+  ChevronsLeft,
+  CircleCheck,
+  CircleQuestionMark,
+  CircleX,
+  Copy,
+  CornerUpRight,
+  Download,
+  Eraser,
+  Eye,
+  EyeOff,
+  FilePlus,
+  Gamepad2,
+  Hand,
+  HandGrab,
+  Hourglass,
+  Lightbulb,
+  ListOrdered,
+  Magnet,
+  Maximize,
+  Menu,
+  Minimize2,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Redo2,
+  RotateCcw,
+  Settings,
+  Share2,
+  Shield,
+  SkipBack,
+  SkipForward,
+  Sparkles,
+  Star,
+  StickyNote,
+  Timer,
+  Trash2,
+  Trophy,
+  Undo2,
+  Upload,
+  X,
+  ZoomIn,
+  ZoomOut,
+  type LucideProps,
+} from 'lucide-react';
 
-export type IconName = keyof typeof paths;
+/**
+ * Jeu d'icônes unique de l'application.
+ * - Icônes génériques : Lucide (licence ISC, libre), trait 2 px, coins arrondis.
+ * - Icônes hockey (palet, crosse, gardien, plot, dribbles, passe, tir…) : dessinées ici
+ *   dans exactement le même style (grille 24 × 24, trait 2 px, extrémités arrondies).
+ */
+
+type IconComponent = ComponentType<LucideProps>;
+
+function hockeyIcon(
+  children: (p: SVGProps<SVGSVGElement>) => ReactNode,
+  displayName: string,
+): IconComponent {
+  const C = ({ size = 24, color = 'currentColor', strokeWidth = 2, ...rest }: LucideProps) => (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...(rest as SVGProps<SVGSVGElement>)}
+    >
+      {children(rest as SVGProps<SVGSVGElement>)}
+    </svg>
+  );
+  C.displayName = displayName;
+  return C;
+}
+
+const Puck = hockeyIcon(
+  () => (
+    <>
+      <ellipse cx="12" cy="10" rx="8" ry="3.5" />
+      <path d="M4 10v4c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5v-4" />
+    </>
+  ),
+  'Puck',
+);
+
+const Stick = hockeyIcon(() => <path d="M6 3l7.6 14.2c.5.9 1.4 1.3 2.4 1.3H21" />, 'Stick');
+
+const GoalieMask = hockeyIcon(
+  () => (
+    <>
+      <path d="M6 9a6 6 0 0 1 12 0v5c0 3.2-2.7 6-6 7-3.3-1-6-3.8-6-7z" />
+      <path d="M9 12.5h6M9.5 16h5M12 11v8" />
+    </>
+  ),
+  'GoalieMask',
+);
+
+const Cone = hockeyIcon(
+  () => (
+    <>
+      <path d="M10 4h4l4.5 15h-13z" />
+      <path d="M3 20h18M8 13h8" />
+    </>
+  ),
+  'Cone',
+);
+
+const Net = hockeyIcon(
+  () => (
+    <>
+      <path d="M4 19V8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v11" />
+      <path d="M8 5v14M12 5v14M16 5v14M4 10h16M4 15h16" strokeWidth={1.2} />
+      <path d="M2 19h20" />
+    </>
+  ),
+  'Net',
+);
+
+const WaveSmall = hockeyIcon(
+  () => (
+    <path d="M3 12c1.1-2.4 2.4-2.4 3.5 0s2.4 2.4 3.5 0 2.4-2.4 3.5 0 2.4 2.4 3.5 0 2.4-2.4 3.5 0" />
+  ),
+  'WaveSmall',
+);
+
+const WaveWide = hockeyIcon(() => <path d="M2 12c2.5-7 7.5-7 10 0s7.5 7 10 0" />, 'WaveWide');
+
+const CarryStraight = hockeyIcon(
+  () => (
+    <>
+      <path d="M3 12h15" />
+      <path d="M14 8l4 4-4 4" />
+      <circle cx="20.5" cy="12" r="1" fill="currentColor" />
+    </>
+  ),
+  'CarryStraight',
+);
+
+const PassArrow = hockeyIcon(
+  () => (
+    <>
+      <path d="M4 20l2.5-2.5M9 15l2.5-2.5M14 10l2.5-2.5" />
+      <path d="M13 5h6v6" />
+    </>
+  ),
+  'PassArrow',
+);
+
+const ShotArrow = hockeyIcon(
+  () => (
+    <>
+      <path d="M3 17.5L14 6.5M6.5 21L17.5 10" />
+      <path d="M12 3h9v9" />
+    </>
+  ),
+  'ShotArrow',
+);
+
+/** Pion de joueur (rond plein) : la couleur reprend celle de l'équipe sur la glace. */
+function playerToken(fill: string, displayName: string): IconComponent {
+  return hockeyIcon(
+    () => (
+      <>
+        <circle cx="12" cy="12" r="7.5" fill={fill} stroke="#fff" strokeWidth={1.5} />
+        <path d="M20 12l-2.2-2v4z" fill={fill} stroke={fill} strokeWidth={1} />
+      </>
+    ),
+    displayName,
+  );
+}
+
+const Me = hockeyIcon(
+  () => (
+    <>
+      <circle cx="12" cy="12" r="9" stroke="#ffc531" strokeWidth={2.4} />
+      <circle cx="12" cy="12" r="6" fill="#1e6fd9" stroke="none" />
+    </>
+  ),
+  'Me',
+);
+
+const ICONS = {
+  // Interface
+  menu: Menu,
+  undo: Undo2,
+  redo: Redo2,
+  pen: Pencil,
+  eraser: Eraser,
+  check: Check,
+  close: X,
+  play: Play,
+  pause: Pause,
+  prev: SkipBack,
+  next: SkipForward,
+  settings: Settings,
+  steps: ListOrdered,
+  back: ArrowLeft,
+  zoom: ZoomIn,
+  'zoom-out': ZoomOut,
+  immersive: Maximize,
+  'exit-immersive': Minimize2,
+  plus: Plus,
+  trash: Trash2,
+  share: Share2,
+  import: Download,
+  export: Upload,
+  copy: Copy,
+  library: BookOpen,
+  quiz: CircleQuestionMark,
+  tips: Lightbulb,
+  sim: Gamepad2,
+  new: FilePlus,
+  timer: Timer,
+  note: StickyNote,
+  star: Star,
+  ok: CircleCheck,
+  ko: CircleX,
+  trophy: Trophy,
+  // Actions de jeu
+  'arrow-up': ArrowUp,
+  'arrow-left': ArrowLeft,
+  'arrow-right': ArrowRight,
+  deke: ArrowUpRight,
+  around: CornerUpRight,
+  turn: RotateCcw,
+  backwards: ChevronsLeft,
+  shield: Shield,
+  stop: Hand,
+  wait: Hourglass,
+  steal: HandGrab,
+  'free-space': Sparkles,
+  magnet: Magnet,
+  hide: EyeOff,
+  eye: Eye,
+  bell: Bell,
+  forbidden: Ban,
+  // Hockey (maison)
+  puck: Puck,
+  stick: Stick,
+  goalie: GoalieMask,
+  cone: Cone,
+  net: Net,
+  'wave-small': WaveSmall,
+  'wave-wide': WaveWide,
+  carry: CarryStraight,
+  pass: PassArrow,
+  shot: ShotArrow,
+  ally: playerToken('#1e6fd9', 'Ally'),
+  opponent: playerToken('#d63a3a', 'Opponent'),
+  me: Me,
+} satisfies Record<string, IconComponent>;
+
+export type IconName = keyof typeof ICONS;
+
+export const isIconName = (v: string | undefined): v is IconName => !!v && v in ICONS;
 
 export function Icon({
   name,
   size = 24,
   title,
+  strokeWidth,
+  filled,
 }: {
   name: IconName;
   size?: number;
   title?: string;
+  strokeWidth?: number;
+  /** Remplit la forme (ex. étoile de la bonne réponse). */
+  filled?: boolean;
 }) {
+  const C = ICONS[name];
   return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
+    <C
+      size={size}
+      strokeWidth={strokeWidth}
+      fill={filled ? 'currentColor' : 'none'}
       aria-hidden={title ? undefined : true}
+      aria-label={title}
       role={title ? 'img' : undefined}
-    >
-      {title && <title>{title}</title>}
-      <path d={paths[name]} fill="currentColor" />
-    </svg>
+    />
   );
+}
+
+/**
+ * Anciennes données (stratégies enregistrées avant le passage aux icônes) :
+ * correspondance emoji → icône.
+ */
+const LEGACY: Record<string, IconName> = {
+  '⬆️': 'arrow-up',
+  '⬅️': 'arrow-left',
+  '➡️': 'arrow-right',
+  '↗️': 'deke',
+  '↪️': 'around',
+  '〰️': 'wave-small',
+  '🔄': 'turn',
+  '🏒': 'pass',
+  '🎯': 'shot',
+  '🛡️': 'shield',
+  '⏸️': 'wait',
+  '✋': 'stop',
+  '🌟': 'free-space',
+  '🧲': 'magnet',
+  '🙈': 'hide',
+  '💨': 'arrow-up',
+};
+
+export function resolveIcon(value: string | undefined): IconName | null {
+  if (isIconName(value)) return value;
+  return value ? (LEGACY[value] ?? null) : null;
 }

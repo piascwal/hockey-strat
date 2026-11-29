@@ -10,6 +10,7 @@ import { LearnScreen } from '../features/learn/LearnScreen';
 import { QuizScreen } from '../features/quiz/QuizScreen';
 import { SimScreen } from '../features/sim/SimScreen';
 import { Sheet } from '../shared/ui/Sheet';
+import { Icon, type IconName } from '../shared/ui/Icon';
 import { ToastHost, toast } from '../shared/ui/Toast';
 
 type Route =
@@ -51,14 +52,16 @@ export function App() {
 
 function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
   const { doc, load } = useEditor.getState();
-  const entry = (emo: string, label: string, hint: string, action: () => void) => (
+  const entry = (icon: IconName, label: string, hint: string, action: () => void) => (
     <button
       onClick={() => {
         onClose();
         action();
       }}
     >
-      <span className="emo">{emo}</span>
+      <span className="emo">
+        <Icon name={icon} />
+      </span>
       <span>
         {label}
         <small>{hint}</small>
@@ -68,28 +71,28 @@ function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
   return (
     <Sheet title="Ardoise Hockey" onClose={onClose}>
       <div className="menu-list">
-        {entry('🆕', 'Nouvelle ardoise', 'Joueurs déjà en place, prêts à bouger', () =>
+        {entry('new', 'Nouvelle ardoise', 'Joueurs déjà en place, prêts à bouger', () =>
           load(createStarterScenario()),
         )}
-        {entry('📚', 'Stratégies', 'Mes stratégies enregistrées et exemples', () =>
+        {entry('library', 'Stratégies', 'Mes stratégies enregistrées et exemples', () =>
           go({ name: 'library' }),
         )}
-        {entry('❓', 'Quiz', 'Qu’est-ce que tu fais dans cette situation ?', () =>
+        {entry('quiz', 'Quiz', 'Qu’est-ce que tu fais dans cette situation ?', () =>
           go({ name: 'quiz' }),
         )}
-        {entry('💡', 'Conseils du coach', 'Les principes clés pour les 8-10 ans', () =>
+        {entry('tips', 'Conseils du coach', 'Les principes clés pour les 8-10 ans', () =>
           go({ name: 'learn' }),
         )}
-        {entry('📤', 'Partager cette stratégie', 'Fichier à envoyer à un autre appareil', () =>
+        {entry('share', 'Partager cette stratégie', 'Fichier à envoyer à un autre appareil', () =>
           exportScenario(doc),
         )}
-        {entry('📥', 'Importer', 'Ouvrir un fichier de stratégie', async () => {
+        {entry('import', 'Importer', 'Ouvrir un fichier de stratégie', async () => {
           const list = await importScenarioFile();
           list.forEach((s) => repository.save(s));
           if (list[0]) load(list[0]);
           toast(list.length ? `${list.length} stratégie(s) importée(s)` : 'Aucun fichier valide');
         })}
-        {entry('🎮', 'Simulation de match', 'Démo du moteur : match simulé en accéléré', () =>
+        {entry('sim', 'Simulation de match', 'Démo du moteur : match simulé en accéléré', () =>
           go({ name: 'sim' }),
         )}
       </div>

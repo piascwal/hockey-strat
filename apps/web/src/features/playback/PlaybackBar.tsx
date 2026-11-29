@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { Playback, PlaybackState } from '@hockey-strat/engine';
 import { Icon } from '../../shared/ui/Icon';
+import { capturePointer } from '../../shared/pointer';
 
 const DEFAULT_SPEEDS = [0.5, 1, 2];
 
@@ -73,7 +74,7 @@ export function PlaybackBar({
         className="scrub"
         ref={scrubRef}
         onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
+          capturePointer(e.currentTarget, e.pointerId);
           playback.pause();
           seekFromEvent(e.clientX);
         }}

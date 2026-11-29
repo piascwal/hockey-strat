@@ -1,5 +1,6 @@
 import type { Scenario, Step } from '@hockey-strat/engine';
 import { P, ally, goalie, me, opp, scenario, steps } from '../builders';
+import { FFHG_QUIZZES } from './ffhg';
 
 /**
  * Quiz visuels : la scène se joue, s'arrête au moment clé et l'enfant choisit.
@@ -28,14 +29,14 @@ export const quizDefender = scenario({
         options: [
           {
             id: 'a',
-            icon: '↗️',
+            icon: 'deke',
             label: 'J’esquive sur le côté',
             correct: true,
             feedback: 'Oui ! Tu changes de direction AVANT d’être à portée de sa crosse.',
           },
           {
             id: 'b',
-            icon: '⬆️',
+            icon: 'arrow-up',
             label: 'Je fonce tout droit',
             correct: false,
             feedback: 'Tu entres dans le cercle rouge : sa crosse touche le palet !',
@@ -49,7 +50,7 @@ export const quizDefender = scenario({
           },
           {
             id: 'c',
-            icon: '✋',
+            icon: 'stop',
             label: 'Je m’arrête',
             correct: false,
             feedback: 'Arrêté, tu es une cible facile : il vient te prendre le palet.',
@@ -98,14 +99,14 @@ export const quizTwoOnOne = scenario({
         options: [
           {
             id: 'a',
-            icon: '🏒',
+            icon: 'pass',
             label: 'Je passe',
             correct: true,
             feedback: 'Bravo ! Tu as attiré le défenseur, ton partenaire est seul.',
           },
           {
             id: 'b',
-            icon: '〰️',
+            icon: 'wave-small',
             label: 'Je dribble le défenseur',
             correct: false,
             feedback: 'Pas facile à 1 contre 1 alors qu’un partenaire est libre…',
@@ -122,7 +123,7 @@ export const quizTwoOnOne = scenario({
           },
           {
             id: 'c',
-            icon: '🎯',
+            icon: 'shot',
             label: 'Je tire de loin',
             correct: false,
             feedback: 'De si loin, le gardien arrête facilement.',
@@ -159,14 +160,14 @@ export const quizBoards = scenario({
         options: [
           {
             id: 'a',
-            icon: '🔄',
+            icon: 'turn',
             label: 'Demi-tour',
             correct: true,
             feedback: 'Super ! Tu protèges le palet avec ton corps et tu gardes la possession.',
           },
           {
             id: 'b',
-            icon: '➡️',
+            icon: 'arrow-right',
             label: 'Je fonce dans le coin',
             correct: false,
             feedback: 'Il n’y a plus de place : il te bloque et prend le palet.',
@@ -209,14 +210,14 @@ export const quizGoalie = scenario({
         options: [
           {
             id: 'a',
-            icon: '↪️',
+            icon: 'around',
             label: 'Je le contourne',
             correct: true,
             feedback: 'Oui ! Une feinte et il est battu.',
           },
           {
             id: 'b',
-            icon: '🎯',
+            icon: 'shot',
             label: 'Je tire sur lui',
             correct: false,
             feedback: 'Tu tires sur le gardien : il arrête facilement. Regarde où il n’est pas !',
@@ -266,14 +267,14 @@ export const quizDefense = scenario({
         options: [
           {
             id: 'a',
-            icon: '🛡️',
+            icon: 'shield',
             label: 'Je reste entre lui et ma cage',
             correct: true,
             feedback: 'Parfait ! Tu le pousses vers la bande, loin de ta cage.',
           },
           {
             id: 'b',
-            icon: '💨',
+            icon: 'arrow-up',
             label: 'Je fonce sur le palet',
             correct: false,
             feedback: 'Il t’évite facilement et file vers ta cage…',
@@ -332,14 +333,14 @@ export const quizSupport = scenario({
         options: [
           {
             id: 'a',
-            icon: '🌟',
+            icon: 'free-space',
             label: 'Dans l’espace libre',
             correct: true,
             feedback: 'Oui ! Tu te rends disponible : il peut te faire la passe.',
           },
           {
             id: 'b',
-            icon: '🧲',
+            icon: 'magnet',
             label: 'Vers mon partenaire',
             correct: false,
             feedback: 'Collés l’un à l’autre, un seul défenseur vous gêne tous les deux.',
@@ -353,7 +354,7 @@ export const quizSupport = scenario({
           },
           {
             id: 'c',
-            icon: '🙈',
+            icon: 'hide',
             label: 'Derrière un adversaire',
             correct: false,
             feedback: 'Caché derrière un adversaire, la passe sera interceptée.',
@@ -374,7 +375,7 @@ export const quizSupport = scenario({
   ]),
 });
 
-export const QUIZZES: Scenario[] = [
+export const BASIC_QUIZZES: Scenario[] = [
   quizDefender,
   quizTwoOnOne,
   quizBoards,
@@ -382,3 +383,28 @@ export const QUIZZES: Scenario[] = [
   quizDefense,
   quizSupport,
 ];
+
+export interface QuizPack {
+  id: string;
+  title: string;
+  description: string;
+  scenarios: Scenario[];
+}
+
+export const QUIZ_PACKS: QuizPack[] = [
+  {
+    id: 'reflexes',
+    title: 'Les bons réflexes',
+    description: 'Feinter avant la crosse, passer au partenaire seul, protéger le palet, défendre.',
+    scenarios: BASIC_QUIZZES,
+  },
+  {
+    id: 'ffhg',
+    title: 'Règles et principes FFHG (U9 / U11)',
+    description:
+      'Le format fédéral sur tiers de glace : changement à la sonnerie, pas de charge, pas de hors-jeu, respect du gardien.',
+    scenarios: FFHG_QUIZZES,
+  },
+];
+
+export const QUIZZES: Scenario[] = QUIZ_PACKS.flatMap((p) => p.scenarios);

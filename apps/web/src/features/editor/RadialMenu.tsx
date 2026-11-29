@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
+import { Icon, type IconName } from '../../shared/ui/Icon';
 
 export interface RadialItem {
   id: string;
-  icon: string;
+  icon: IconName;
   label: string;
   danger?: boolean;
   on?: boolean;
@@ -59,7 +60,9 @@ export function RadialMenu({
               item.action();
             }}
           >
-            <span className="bubble">{item.icon}</span>
+            <span className="bubble">
+              <Icon name={item.icon} size={26} />
+            </span>
             <span className="lbl">{item.label}</span>
           </button>
         );

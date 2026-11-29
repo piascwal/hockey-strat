@@ -5,6 +5,8 @@ import {
   insertStep,
   removeMarker,
   removePlayer,
+  removeStepAction,
+  type StepActionRef,
   setMove,
   setPuckAction,
   setStartPuck,
@@ -16,6 +18,7 @@ import {
 } from '@hockey-strat/engine';
 import { toast } from '../../shared/ui/Toast';
 import type { RadialItem } from './RadialMenu';
+import type { IconName } from '../../shared/ui/Icon';
 import type { HitTarget } from './interactions';
 import { useEditor } from './store';
 
@@ -29,7 +32,7 @@ export interface MenuContext {
 
 const item = (
   id: string,
-  icon: string,
+  icon: IconName,
   label: string,
   action: () => void,
   extra: Partial<RadialItem> = {},
@@ -41,12 +44,36 @@ const item = (
   ...extra,
 });
 
+/** Supprime une action d'étape et retire les actions suivantes devenues impossibles. */
+export function deleteAction(stepId: string, action: StepActionRef): void {
+  let removed = 0;
+  useEditor.getState().apply((s) => {
+    const r = removeStepAction(s, stepId, action);
+    removed = r.removed;
+    return r.scenario;
+  });
+  useEditor.getState().select(null);
+  toast(
+    (action.kind === 'move' ? 'Trajet supprimé' : 'Action du palet supprimée') +
+      (removed
+        ? ` · ${removed} action(s) suivante(s) retirée(s) car devenue(s) impossible(s)`
+        : ''),
+  );
+}
+
 /** Contenu du menu radial selon ce qui se trouve sous le doigt. */
 export function buildMenu(ctx: MenuContext): RadialItem[] {
   const st = useEditor.getState();
   const { doc, stepIndex } = st;
   const step = stepIndex >= 0 ? doc.steps[stepIndex] : undefined;
-  const t = ctx.target;
+  // Un trajet se comporte comme son joueur, une flèche de passe comme le palet.
+  const raw = ctx.target;
+  const t: HitTarget =
+    raw.kind === 'path'
+      ? { kind: 'player', id: raw.playerId }
+      : raw.kind === 'puckAction'
+        ? { kind: 'puck' }
+        : raw;
 
   const addStep = () => {
     let id = '';
@@ -72,27 +99,29 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
           st.setPrefs({ carryStyle: style });
         };
         items.push(
-          item('small', '〰️', 'Petits dribbles', setStyle('small'), {
+          item('small', 'wave-small', 'Petits dribbles', setStyle('small'), {
             on: (move.style ?? 'small') === 'small',
           }),
         );
         items.push(
-          item('wide', '🌊', 'Grands dribbles', setStyle('wide'), { on: move.style === 'wide' }),
+          item('wide', 'wave-wide', 'Grands dribbles', setStyle('wide'), {
+            on: move.style === 'wide',
+          }),
         );
         items.push(
-          item('carry', '➖', 'Sans dribble', setStyle('carry'), { on: move.style === 'carry' }),
+          item('carry', 'carry', 'Sans dribble', setStyle('carry'), { on: move.style === 'carry' }),
         );
       }
       if (move) {
         items.push(
-          item('back', '↩️', move.backwards ? 'Patin avant' : 'Patin arrière', () =>
+          item('back', 'backwards', move.backwards ? 'Patin avant' : 'Patin arrière', () =>
             st.apply((s) =>
               setMove(s, step.id, player.id, { ...move, backwards: !move.backwards }),
             ),
           ),
         );
         items.push(
-          item('later', '⏱️', move.delay ? 'Partir tout de suite' : 'Partir plus tard', () =>
+          item('later', 'timer', move.delay ? 'Partir tout de suite' : 'Partir plus tard', () =>
             st.apply((s) =>
               setMove(s, step.id, player.id, { ...move, delay: move.delay ? undefined : 1 }),
             ),
@@ -101,9 +130,9 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
         items.push(
           item(
             'clear',
-            '🧽',
+            'eraser',
             'Effacer son trajet',
-            () => st.apply((s) => setMove(s, step.id, player.id, null)),
+            () => deleteAction(step.id, { kind: 'move', playerId: player.id }),
             { danger: true },
           ),
         );
@@ -111,7 +140,7 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
       if (!carrier) {
         const startCarrier = ctx.timeline.stateBeforeStep(stepIndex).carrier;
         items.push(
-          item('get', '🏒', startCarrier ? 'Lui passer' : 'Récupère le palet', () =>
+          item('get', 'pass', startCarrier ? 'Lui passer' : 'Récupère le palet', () =>
             st.apply((s) =>
               setPuckAction(
                 s,
@@ -123,7 +152,7 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
         );
         if (startCarrier && player.team !== doc.players.find((p) => p.id === startCarrier)?.team) {
           items.push(
-            item('steal', '🦊', 'Vole le palet', () =>
+            item('steal', 'steal', 'Vole le palet', () =>
               st.apply((s) => setPuckAction(s, step.id, { type: 'take', by: player.id })),
             ),
           );
@@ -131,7 +160,7 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
       }
     } else {
       items.push(
-        item('puck', '🏒', 'Donner le palet', () =>
+        item('puck', 'puck', 'Donner le palet', () =>
           st.apply((s) => setStartPuck(s, { carrier: player.id })),
         ),
       );
@@ -139,7 +168,7 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
         items.push(
           item(
             'focus',
-            '⭐',
+            'me',
             player.focus ? 'Ce n’est plus moi' : 'C’est moi !',
             () =>
               st.apply((s) =>
@@ -154,7 +183,7 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
         items.push(
           item(
             'hand',
-            player.hand === 'right' ? '👉' : '👈',
+            'stick',
             player.hand === 'right' ? 'Crosse à droite' : 'Crosse à gauche',
             () =>
               st.apply((s) =>
@@ -167,7 +196,7 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
         items.push(
           item(
             'auto',
-            '🧤',
+            'goalie',
             player.autoGuard === false ? 'Gardien auto : non' : 'Gardien auto : oui',
             () =>
               st.apply((s) =>
@@ -178,17 +207,21 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
         );
       }
       items.push(
-        item('team', '🔁', player.team === 'home' ? 'Passer adversaire' : 'Passer allié', () =>
-          st.apply((s) =>
-            updatePlayer(s, player.id, {
-              team: player.team === 'home' ? 'away' : 'home',
-              facing: player.team === 'home' ? Math.PI : 0,
-            }),
-          ),
+        item(
+          'team',
+          player.team === 'home' ? 'opponent' : 'ally',
+          player.team === 'home' ? 'Passer adversaire' : 'Passer allié',
+          () =>
+            st.apply((s) =>
+              updatePlayer(s, player.id, {
+                team: player.team === 'home' ? 'away' : 'home',
+                facing: player.team === 'home' ? Math.PI : 0,
+              }),
+            ),
         ),
       );
       items.push(
-        item('del', '🗑️', 'Retirer', () => st.apply((s) => removePlayer(s, player.id)), {
+        item('del', 'trash', 'Retirer', () => st.apply((s) => removePlayer(s, player.id)), {
           danger: true,
         }),
       );
@@ -198,7 +231,7 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
 
   if (t.kind === 'marker') {
     return [
-      item('del', '🗑️', 'Retirer le plot', () => st.apply((s) => removeMarker(s, t.id)), {
+      item('del', 'trash', 'Retirer le plot', () => st.apply((s) => removeMarker(s, t.id)), {
         danger: true,
       }),
     ];
@@ -206,13 +239,9 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
 
   if (t.kind === 'puck' && step) {
     return [
-      item(
-        'clear',
-        '🧽',
-        'Effacer l’action',
-        () => st.apply((s) => setPuckAction(s, step.id, null)),
-        { danger: true },
-      ),
+      item('clear', 'eraser', 'Effacer l’action', () => deleteAction(step.id, { kind: 'puck' }), {
+        danger: true,
+      }),
     ];
   }
 
@@ -225,28 +254,28 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
       st.apply((s) => addPlayer(s, { team, role, pos: w, focus }).scenario);
   const hasFocus = doc.players.some((p) => p.focus);
   const items: RadialItem[] = [
-    item('ally', '🔵', 'Allié', add('home')),
-    item('opp', '🔴', 'Adversaire', add('away')),
-    item('goalie', '🧤', 'Gardien', add(w.x < L / 2 ? 'home' : 'away', 'goalie')),
+    item('ally', 'ally', 'Allié', add('home')),
+    item('opp', 'opponent', 'Adversaire', add('away')),
+    item('goalie', 'goalie', 'Gardien', add(w.x < L / 2 ? 'home' : 'away', 'goalie')),
   ];
-  if (!hasFocus) items.push(item('me', '⭐', 'Moi', add('home', 'skater', true)));
+  if (!hasFocus) items.push(item('me', 'me', 'Moi', add('home', 'skater', true)));
   items.push(
-    item('puck', '⚫', 'Palet ici', () => {
+    item('puck', 'puck', 'Palet ici', () => {
       if (step) st.apply((s) => setPuckAction(s, step.id, { type: 'loose', path: [w] }));
       else st.apply((s) => setStartPuck(s, { pos: w }));
     }),
   );
-  items.push(item('cone', '🔺', 'Plot', () => st.apply((s) => addMarker(s, w))));
-  items.push(item('pen', '✏️', 'Stylo', () => st.setTool('pen')));
-  items.push(item('step', '➕', 'Nouvelle étape', addStep));
-  if (step) items.push(item('note', '📝', 'Consigne', ctx.openStepSheet));
-  if (step) items.push(item('quiz', '❓', 'Question quiz', ctx.openDecision));
+  items.push(item('cone', 'cone', 'Plot', () => st.apply((s) => addMarker(s, w))));
+  items.push(item('pen', 'pen', 'Stylo', () => st.setTool('pen')));
+  items.push(item('step', 'plus', 'Nouvelle étape', addStep));
+  if (step) items.push(item('note', 'note', 'Consigne', ctx.openStepSheet));
+  if (step) items.push(item('quiz', 'quiz', 'Question quiz', ctx.openDecision));
   const stepId = step?.id ?? null;
   if (doc.drawings.some((d) => d.stepId === stepId)) {
     items.push(
       item(
         'clr',
-        '🧽',
+        'eraser',
         'Effacer dessins',
         () => st.apply((s: Scenario) => clearDrawings(s, stepId)),
         { danger: true },

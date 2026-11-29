@@ -125,3 +125,64 @@ function goalLineInset(r: number, x: number, _width: number): number {
   const dx = r - x;
   return r - Math.sqrt(Math.max(0, r * r - dx * dx));
 }
+
+export interface SmallAreaOptions {
+  id: string;
+  name: string;
+  length: number;
+  width: number;
+  goalLineFromEnd: number;
+  mouthWidth: number;
+  creaseRadius: number;
+}
+
+/**
+ * Surface réduite (format FFHG U9 / U11 : match en travers d'un tiers de glace),
+ * avec une ligne médiane qui sépare zone offensive et zone défensive.
+ */
+export function createSmallArea(o: SmallAreaOptions): SurfaceSpec {
+  const cy = o.width / 2;
+  const L = o.length;
+  const glL = o.goalLineFromEnd;
+  const glR = L - o.goalLineFromEnd;
+  const m: Marking[] = [
+    { kind: 'line', from: vec(L / 2, 0), to: vec(L / 2, o.width), color: RED, width: 0.25 },
+    { kind: 'dot', center: vec(L / 2, cy), r: 0.3, color: BLUE },
+    { kind: 'line', from: vec(glL, cy - 3), to: vec(glL, cy + 3), color: RED, width: 0.08 },
+    { kind: 'line', from: vec(glR, cy - 3), to: vec(glR, cy + 3), color: RED, width: 0.08 },
+    {
+      kind: 'arc',
+      center: vec(glL, cy),
+      r: o.creaseRadius,
+      start: -Math.PI / 2,
+      end: Math.PI / 2,
+      color: RED,
+      width: 0.06,
+      fill: '#9cc7f0',
+    },
+    {
+      kind: 'arc',
+      center: vec(glR, cy),
+      r: o.creaseRadius,
+      start: Math.PI / 2,
+      end: (3 * Math.PI) / 2,
+      color: RED,
+      width: 0.06,
+      fill: '#9cc7f0',
+    },
+  ];
+  return {
+    id: o.id,
+    name: o.name,
+    length: L,
+    width: o.width,
+    cornerRadius: 1.5,
+    iceColor: '#f7fbff',
+    boardColor: '#3b4a5c',
+    markings: m,
+    goals: [
+      { attackedBy: 'away', center: vec(glL, cy), mouthWidth: o.mouthWidth, depth: -1 },
+      { attackedBy: 'home', center: vec(glR, cy), mouthWidth: o.mouthWidth, depth: 1 },
+    ],
+  };
+}

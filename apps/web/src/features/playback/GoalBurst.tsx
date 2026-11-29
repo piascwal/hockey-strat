@@ -6,7 +6,7 @@ export function GoalBurst({ events, time }: { events: readonly TimelineEvent[]; 
   if (!goal) return null;
   return (
     <div className="goal-burst" key={goal.t}>
-      {goal.team === 'home' ? 'BUT ! 🎉' : 'But adverse…'}
+      {goal.team === 'home' ? 'BUT !' : 'But adverse…'}
     </div>
   );
 }

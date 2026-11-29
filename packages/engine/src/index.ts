@@ -13,10 +13,16 @@ export * from './math/path';
 export * from './math/easing';
 export * from './surface/types';
 export * from './surface/registry';
-export { createRink, type RinkOptions } from './surface/rink';
+export {
+  createRink,
+  createSmallArea,
+  type RinkOptions,
+  type SmallAreaOptions,
+} from './surface/rink';
 export * from './model/types';
 export * from './model/defaults';
 export * from './model/edit';
+export * from './model/repair';
 export * from './eval/frame';
 export * from './eval/stick';
 export * from './eval/timeline';

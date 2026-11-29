@@ -14,18 +14,25 @@ import {
   type Scenario,
 } from '@hockey-strat/engine';
 import { Sheet } from '../../shared/ui/Sheet';
+import { Icon, resolveIcon, type IconName } from '../../shared/ui/Icon';
+
+function OptionIcon({ icon }: { icon?: string }) {
+  const name = resolveIcon(icon);
+  return name ? <Icon name={name} size={18} /> : null;
+}
 import { useEditor, type Prefs } from './store';
 
-export const DECISION_PRESETS: { icon: string; label: string }[] = [
-  { icon: '⬆️', label: 'Tout droit' },
-  { icon: '⬅️', label: 'À gauche' },
-  { icon: '➡️', label: 'À droite' },
-  { icon: '〰️', label: 'Dribbler' },
-  { icon: '🔄', label: 'Demi-tour' },
-  { icon: '🏒', label: 'Passer' },
-  { icon: '🎯', label: 'Tirer' },
-  { icon: '🛡️', label: 'Protéger le palet' },
-  { icon: '⏸️', label: 'Attendre' },
+export const DECISION_PRESETS: { icon: IconName; label: string }[] = [
+  { icon: 'arrow-up', label: 'Tout droit' },
+  { icon: 'arrow-left', label: 'À gauche' },
+  { icon: 'arrow-right', label: 'À droite' },
+  { icon: 'wave-small', label: 'Dribbler' },
+  { icon: 'deke', label: 'Esquiver' },
+  { icon: 'turn', label: 'Demi-tour' },
+  { icon: 'pass', label: 'Passer' },
+  { icon: 'shot', label: 'Tirer' },
+  { icon: 'shield', label: 'Protéger le palet' },
+  { icon: 'wait', label: 'Attendre' },
 ];
 
 /** Consigne, durée et question de quiz d'une étape. */
@@ -111,7 +118,8 @@ export function StepSheet({
             Dupliquer
           </button>
           <button className="btn" onClick={onEditDecision}>
-            {step.decision ? '❓ Modifier la question' : '❓ Question quiz'}
+            <Icon name="quiz" size={18} />
+            {step.decision ? 'Modifier la question' : 'Question quiz'}
           </button>
         </div>
         <button className="btn primary" onClick={save}>
@@ -130,9 +138,9 @@ export function DecisionSheet({ stepIndex, onClose }: { stepIndex: number; onClo
   const [prompt, setPrompt] = useState(existing?.prompt ?? 'Qu’est-ce que tu fais ?');
   const [options, setOptions] = useState<DecisionOption[]>(
     existing?.options.map((o) => ({ ...o })) ?? [
-      { id: createId('o'), icon: '➡️', label: 'À droite', correct: false },
-      { id: createId('o'), icon: '⬅️', label: 'À gauche', correct: false },
-      { id: createId('o'), icon: '⬆️', label: 'Tout droit', correct: true },
+      { id: createId('o'), icon: 'arrow-right', label: 'À droite', correct: false },
+      { id: createId('o'), icon: 'arrow-left', label: 'À gauche', correct: false },
+      { id: createId('o'), icon: 'arrow-up', label: 'Tout droit', correct: true },
     ],
   );
   const [feedback, setFeedback] = useState(
@@ -140,7 +148,7 @@ export function DecisionSheet({ stepIndex, onClose }: { stepIndex: number; onClo
   );
   if (!step) return null;
 
-  const toggle = (preset: { icon: string; label: string }) => {
+  const toggle = (preset: { icon: IconName; label: string }) => {
     const found = options.find((o) => o.label === preset.label);
     if (found) setOptions(options.filter((o) => o !== found));
     else if (options.length < 4)
@@ -170,13 +178,13 @@ export function DecisionSheet({ stepIndex, onClose }: { stepIndex: number; onClo
       </p>
       <label htmlFor="dq">Question</label>
       <input id="dq" type="text" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-      <label>Choix proposés (2 à 4) — touche ⭐ pour la bonne réponse</label>
+      <label>Choix proposés (2 à 4) — touche l’étoile pour la bonne réponse</label>
       <div className="row">
         {DECISION_PRESETS.map((p) => {
           const sel = options.find((o) => o.label === p.label);
           return (
             <button key={p.label} className={`btn ${sel ? 'dark' : ''}`} onClick={() => toggle(p)}>
-              {p.icon} {p.label}
+              <Icon name={p.icon} size={18} /> {p.label}
             </button>
           );
         })}
@@ -189,7 +197,7 @@ export function DecisionSheet({ stepIndex, onClose }: { stepIndex: number; onClo
             className={`btn ${o.correct ? 'primary' : ''}`}
             onClick={() => setCorrect(o.id)}
           >
-            {o.correct ? '⭐' : '☆'} {o.icon} {o.label}
+            <Icon name="star" size={18} filled={o.correct} /> <OptionIcon icon={o.icon} /> {o.label}
           </button>
         ))}
       </div>

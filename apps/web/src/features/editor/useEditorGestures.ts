@@ -26,6 +26,7 @@ import {
   type HitTarget,
 } from './interactions';
 import { moveMarker } from '@hockey-strat/engine';
+import { capturePointer } from '../../shared/pointer';
 
 const LONG_PRESS_MS = 450;
 const MOVE_SLOP_PX = 9;
@@ -93,17 +94,15 @@ export function useEditorGestures(opts: {
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     const st = useEditor.getState();
     if (st.mode !== 'edit') return;
-    if (gesture.current) {
-      // Deuxième doigt : on annule le geste en cours.
-      reset();
-      return;
-    }
+    if (gesture.current) reset();
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const world = board.current?.toWorld(e.clientX, e.clientY) ?? { x: 0, y: 0 };
     const tol = tolerances();
     const target =
-      st.tool === 'move' ? hitTest(frame, st.doc, world, tol) : ({ kind: 'empty' } as const);
-    e.currentTarget.setPointerCapture(e.pointerId);
+      st.tool === 'move'
+        ? hitTest(frame, st.doc, world, tol, timeline, st.stepIndex)
+        : ({ kind: 'empty' } as const);
+    capturePointer(e.currentTarget, e.pointerId);
     const g: Gesture = {
       pointerId: e.pointerId,
       startClient: { x: e.clientX, y: e.clientY },
@@ -186,8 +185,14 @@ export function useEditorGestures(opts: {
 
     if (!g.dragging) {
       // Simple toucher.
-      if (g.target.kind === 'player') st.select(st.selectedId === g.target.id ? null : g.target.id);
-      else if (st.tool === 'move') {
+      const t = g.target;
+      const sel = st.selection;
+      if (t.kind === 'player' || t.kind === 'path') {
+        const id = t.kind === 'player' ? t.id : t.playerId;
+        st.select(sel?.kind === 'player' && sel.id === id ? null : { kind: 'player', id });
+      } else if (t.kind === 'puckAction' || (t.kind === 'puck' && st.stepIndex >= 0)) {
+        st.select(sel?.kind === 'puck' ? null : { kind: 'puck' });
+      } else if (st.tool === 'move') {
         st.select(null);
         onTapEmpty();
       }
@@ -217,7 +222,7 @@ export function useEditorGestures(opts: {
       st.apply((s) =>
         applyPlayerDrag(s, timeline, st.stepIndex, id, g.trace, st.prefs.carryStyle, true),
       );
-      st.select(id);
+      st.select({ kind: 'player', id });
     } else if (t.kind === 'puck') {
       const { scenario, message } = applyPuckDrop(
         st.doc,

@@ -1,6 +1,6 @@
 import type { Vec2 } from '../math/vec';
 import type { TeamSide } from '../model/types';
-import { createRink } from './rink';
+import { createRink, createSmallArea } from './rink';
 import type { GoalSpec, SurfaceSpec } from './types';
 
 /** Patinoire de hockey sur glace aux dimensions IIHF (60 × 30 m). */
@@ -30,8 +30,23 @@ export const ROLLER_RINK = createRink({
   faceoffOffsetY: 4.5,
 });
 
+/**
+ * Format FFHG des U9 / U11 : match en travers d'un tiers de glace (≈ 30 × 20 m),
+ * ligne médiane (zone offensive / défensive), zone de gardien de 220 cm.
+ */
+export const ICE_THIRD = createSmallArea({
+  id: 'ice-third',
+  name: 'Tiers de glace U9/U11',
+  length: 30,
+  width: 20,
+  goalLineFromEnd: 2.5,
+  mouthWidth: 1.83,
+  creaseRadius: 1.1,
+});
+
 const registry = new Map<string, SurfaceSpec>([
   [ICE_RINK.id, ICE_RINK],
+  [ICE_THIRD.id, ICE_THIRD],
   [ROLLER_RINK.id, ROLLER_RINK],
 ]);
 

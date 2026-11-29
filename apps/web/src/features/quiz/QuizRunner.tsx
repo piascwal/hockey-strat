@@ -6,7 +6,16 @@ import { FrameLayer } from '../board/FrameLayer';
 import { DrawingLayer, MarkersLayer } from '../editor/overlays/DrawingLayer';
 import { GoalBurst } from '../playback/GoalBurst';
 import { usePlayback } from '../playback/usePlayback';
-import { Icon } from '../../shared/ui/Icon';
+import { Icon, resolveIcon } from '../../shared/ui/Icon';
+
+function OptionIcon({ icon }: { icon?: string }) {
+  const name = resolveIcon(icon);
+  return name ? (
+    <span className="emo">
+      <Icon name={name} size={30} />
+    </span>
+  ) : null;
+}
 import { scenarioAfterChoice, starsFor, type QuizQuestion } from './quizModel';
 
 type Phase = 'intro' | 'ask' | 'result' | 'done';
@@ -112,8 +121,9 @@ export function QuizRunner({ questions, onExit }: { questions: QuizQuestion[]; o
           }}
         >
           <div className="stars">
-            {'⭐'.repeat(stars)}
-            {'☆'.repeat(3 - stars)}
+            {[0, 1, 2].map((i) => (
+              <Icon key={i} name="star" size={44} filled={i < stars} />
+            ))}
           </div>
           <div style={{ fontSize: 22, fontWeight: 800 }}>
             {score} / {questions.length} du premier coup !
@@ -172,7 +182,7 @@ export function QuizRunner({ questions, onExit }: { questions: QuizQuestion[]; o
               <div className="cap-title">{step.title}</div>
             </div>
           )}
-          <Board surface={timeline.surface} view={view}>
+          <Board surface={timeline.surface} view={view} panWithOneFinger>
             <MarkersLayer markers={scenario.markers} />
             <DrawingLayer drawings={scenario.drawings} stepId={step?.id ?? null} />
             <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
@@ -203,7 +213,7 @@ export function QuizRunner({ questions, onExit }: { questions: QuizQuestion[]; o
                   disabled={phase === 'result'}
                   onClick={() => choose(o)}
                 >
-                  <span className="emo">{o.icon}</span>
+                  <OptionIcon icon={o.icon} />
                   {o.label}
                 </button>
               ))}
@@ -212,7 +222,8 @@ export function QuizRunner({ questions, onExit }: { questions: QuizQuestion[]; o
           {phase === 'result' && choice && (
             <>
               <div className={`quiz-feedback ${choice.correct ? 'ok' : 'ko'}`}>
-                <b>{choice.correct ? '✅ Bravo !' : '❌ Pas tout à fait…'}</b> {choice.feedback}
+                <Icon name={choice.correct ? 'ok' : 'ko'} size={20} />{' '}
+                <b>{choice.correct ? 'Bravo !' : 'Pas tout à fait…'}</b> {choice.feedback}
               </div>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
                 {!choice.correct && (

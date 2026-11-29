@@ -3,8 +3,10 @@
  * programmes de développement de Hockey Canada (U9), USA Hockey (ADM 8U/10U)
  * et de la FFHG (« Philosophie d'action »).
  */
+import type { IconName } from '../shared/ui/Icon';
+
 export interface Tip {
-  icon: string;
+  icon: IconName;
   title: string;
   kid: string;
   coach: string[];
@@ -13,7 +15,7 @@ export interface Tip {
 
 export const TIPS: Tip[] = [
   {
-    icon: '👀',
+    icon: 'eye',
     title: 'Tête haute',
     kid: 'Je regarde devant moi, pas mon palet.',
     coach: [
@@ -23,7 +25,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-dribble-demo',
   },
   {
-    icon: '🔴',
+    icon: 'stick',
     title: 'La portée de crosse',
     kid: 'Le cercle rouge, c’est là où sa crosse peut toucher mon palet. Je feinte AVANT d’y entrer.',
     coach: [
@@ -34,7 +36,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-one-on-one',
   },
   {
-    icon: '〰️',
+    icon: 'wave-small',
     title: 'Petits et grands dribbles',
     kid: 'Petits dribbles pour garder le palet près de moi, grand dribble pour l’emmener loin de l’adversaire.',
     coach: [
@@ -44,7 +46,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-dribble-demo',
   },
   {
-    icon: '🛡️',
+    icon: 'shield',
     title: 'Protéger le palet',
     kid: 'Mon corps est entre l’adversaire et le palet.',
     coach: [
@@ -54,7 +56,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-escape-turn',
   },
   {
-    icon: '🌟',
+    icon: 'free-space',
     title: 'Va dans l’espace libre',
     kid: 'Sans le palet, je vais là où il n’y a personne et je montre ma palette.',
     coach: [
@@ -64,7 +66,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-give-and-go',
   },
   {
-    icon: '🤝',
+    icon: 'pass',
     title: 'À deux contre un',
     kid: 'Je fonce vers le but. Si le défenseur vient sur moi, mon partenaire est seul : je passe.',
     coach: [
@@ -73,7 +75,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-two-on-one',
   },
   {
-    icon: '🥅',
+    icon: 'shot',
     title: 'Va au but',
     kid: 'Quand on tire, je vais devant la cage, crosse sur la glace : il y a souvent un rebond.',
     coach: [
@@ -82,7 +84,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-rebound',
   },
   {
-    icon: '🧱',
+    icon: 'net',
     title: 'En défense',
     kid: 'Je reste entre l’attaquant et ma cage. Crosse sur la glace, je ne plonge pas.',
     coach: [
@@ -92,7 +94,7 @@ export const TIPS: Tip[] = [
     scenarioId: 'ex-defense-between',
   },
   {
-    icon: '🎮',
+    icon: 'puck',
     title: 'Jouer pour apprendre',
     kid: 'On s’amuse et on touche le palet le plus souvent possible !',
     coach: [
@@ -104,6 +106,16 @@ export const TIPS: Tip[] = [
 ];
 
 export const SOURCES: { label: string; url: string }[] = [
+  {
+    label:
+      'FFHG — cahier des charges des rencontres U9 / U11 / U13 (format tiers de glace, changements, charges)',
+    url: 'https://www.hockeyfrance.com/wp-content/uploads/2025/10/FFHG-2025.26_CAHIER-DES-CHARGES-U9_U11_U13-vFinale.pdf',
+  },
+  {
+    label:
+      'FFHG ligue Sud-Est — cahier des charges U9 / U11 / U13 (pas de hors-jeu ni de dégagement interdit)',
+    url: 'https://sud-est.ffhg.org/wp-content/uploads/2025/09/CAHIER-DES-CHARGES-U9_U11_U13-25-26-ZSE.pdf',
+  },
   {
     label: 'Hockey Canada — programme M9 / U9 (compétences et points clés)',
     url: 'https://www.hockeycanada.ca/en-ca/hockey-programs/coaching/under-9/coaches/skills',

@@ -19,8 +19,8 @@ export function LearnScreen({ onBack, onOpen }: { onBack(): void; onOpen(): void
             const ex = tip.scenarioId ? EXAMPLES.find((e) => e.id === tip.scenarioId) : undefined;
             return (
               <div className="card" key={tip.title}>
-                <div className="card-title">
-                  {tip.icon} {tip.title}
+                <div className="card-title with-icon">
+                  <Icon name={tip.icon} /> {tip.title}
                 </div>
                 <p>
                   <b>Pour l’enfant :</b> « {tip.kid} »
@@ -39,7 +39,7 @@ export function LearnScreen({ onBack, onOpen }: { onBack(): void; onOpen(): void
                         onOpen();
                       }}
                     >
-                      ▶ Voir l’exemple
+                      <Icon name="play" size={18} /> Voir l’exemple
                     </button>
                   </div>
                 )}

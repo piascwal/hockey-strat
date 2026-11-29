@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { compileScenario, type Scenario } from '@hockey-strat/engine';
 import { parseScenario } from '../features/library/schema';
-import { EXAMPLES, QUIZZES } from './index';
+import { EXAMPLES, QUIZZES, QUIZ_PACKS } from './index';
+import { questionsOf, scenarioAfterChoice } from '../features/quiz/quizModel';
 import { soloRush } from './scenarios/soloRush';
 
 /** Contrôle de cohérence de tout le contenu pédagogique. */
@@ -59,4 +60,22 @@ describe('contenu', () => {
       if (!defensive) expect(threatsWhileHomeCarries(s)).toEqual([]);
     },
   );
+
+  it.each(QUIZZES.map((s) => [s.title, s] as const))(
+    '%s : chaque mauvaise réponse a une suite jouable',
+    (_t, s) => {
+      for (const q of questionsOf(s)) {
+        for (const o of q.decision.options) {
+          const tl = compileScenario(scenarioAfterChoice(q, o));
+          expect(tl.warnings).toEqual([]);
+        }
+      }
+    },
+  );
+
+  it('le quiz FFHG se joue sur le tiers de glace', () => {
+    const ffhg = QUIZ_PACKS.find((p) => p.id === 'ffhg')!;
+    expect(ffhg.scenarios.length).toBeGreaterThanOrEqual(4);
+    for (const s of ffhg.scenarios) expect(s.surface).toBe('ice-third');
+  });
 });
