@@ -1,0 +1,170 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  compileScenario,
+  currentNode,
+  nodeIndexOfStep,
+  playStars,
+  walkTree,
+  type PlayChoice,
+  type PlayTree,
+} from '@hockey-strat/engine';
+import { Board } from '../board/Board';
+import { FrameLayer } from '../board/FrameLayer';
+import { MarkersLayer } from '../editor/overlays/DrawingLayer';
+import { GoalBurst } from '../playback/GoalBurst';
+import { usePlayback } from '../playback/usePlayback';
+import { Icon } from '../../shared/ui/Icon';
+import { ChoiceLayer } from './ChoiceLayer';
+import { GRADE_COLORS, GRADE_LABELS } from './grades';
+
+type Phase = 'playing' | 'choosing' | 'ended' | 'review';
+
+/**
+ * « Jouer l'action » : l'action se déroule, s'arrête aux moments clés, l'enfant choisit
+ * sur le terrain et l'action continue selon son choix, jusqu'au but… ou à la perte du palet.
+ */
+export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void }) {
+  const [choiceIds, setChoiceIds] = useState<string[]>([]);
+  const [phase, setPhase] = useState<Phase>('playing');
+  const [round, setRound] = useState(0);
+
+  const path = useMemo(() => walkTree(tree, choiceIds), [tree, choiceIds]);
+  const timeline = useMemo(() => compileScenario(path.scenario), [path]);
+  const node = currentNode(path);
+  const nodeStart = timeline.stepStartTime(path.nodeFirstStep[path.nodeFirstStep.length - 1] ?? 0);
+  const { state, playback } = usePlayback(timeline, { speed: 1 });
+
+  // Chaque nouveau nœud (nouveau choix ou recommencer) : on joue sa partie de l'action.
+  useEffect(() => {
+    setPhase('playing');
+    playback.seek(nodeStart);
+    playback.play();
+    // nodeStart dépend du chemin : on relance à chaque changement de choix.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choiceIds, round, playback]);
+
+  // Fin de la partie jouée : question suivante ou fin de l'action.
+  useEffect(() => {
+    if (state.playing || state.time < timeline.duration - 1e-3) return;
+    if (phase === 'playing') setPhase(node.choices?.length ? 'choosing' : 'ended');
+    if (phase === 'review') setPhase('ended');
+  }, [state.playing, state.time, timeline.duration, phase, node]);
+
+  const choose = (c: PlayChoice) => setChoiceIds((ids) => [...ids, c.id]);
+  const restart = () => {
+    setChoiceIds([]);
+    setRound((r) => r + 1);
+  };
+  const retryLast = () => {
+    // On revient juste avant le dernier choix, sans rejouer le début.
+    const ids = choiceIds.slice(0, -1);
+    setChoiceIds(ids);
+  };
+  const review = () => {
+    setPhase('review');
+    playback.seek(0);
+    playback.play();
+  };
+
+  const frame = timeline.frameAt(state.time);
+  const stepIdx = frame.stepIndex;
+  const nodeIdx = stepIdx >= 0 ? nodeIndexOfStep(path, stepIdx) : 0;
+  const ledBy = nodeIdx > 0 ? path.choices[nodeIdx - 1] : undefined;
+  const step = stepIdx >= 0 ? path.scenario.steps[stepIdx] : undefined;
+  // Les choix partent du joueur coaché (« Moi »), qu'il ait le palet ou non.
+  const focusId = tree.players.find((p) => p.focus)?.id;
+  const actor = (focusId && frame.players[focusId]) || undefined;
+  const from = actor?.pos ?? frame.puck?.pos ?? { x: 0, y: 0 };
+  const ending = node.ending;
+  const stars = playStars(path);
+
+  return (
+    <div className="screen">
+      <div className="topbar">
+        <button className="icon-btn" onClick={onExit} aria-label="Retour">
+          <Icon name="back" />
+        </button>
+        <div className="title">{tree.title}</div>
+        <div className="play-trail" aria-label="Tes choix">
+          {path.choices.map((c, i) => (
+            <span key={i} style={{ background: GRADE_COLORS[c.grade] }} />
+          ))}
+        </div>
+      </div>
+
+      <div className="board-wrap">
+        {phase === 'choosing' ? (
+          <div className="caption prompt">
+            <div className="cap-title">{node.prompt}</div>
+            <div className="cap-hint">Touche ton choix sur la glace</div>
+          </div>
+        ) : ledBy && phase !== 'ended' ? (
+          <div className="caption graded" style={{ borderColor: GRADE_COLORS[ledBy.grade] }}>
+            <div className="cap-title" style={{ color: GRADE_COLORS[ledBy.grade] }}>
+              {ledBy.label} · {GRADE_LABELS[ledBy.grade]}
+            </div>
+            <div className="cap-note">{ledBy.explanation}</div>
+          </div>
+        ) : (
+          step?.title &&
+          phase !== 'ended' && (
+            <div className="caption">
+              <div className="cap-title">{step.title}</div>
+            </div>
+          )
+        )}
+
+        <Board
+          surface={timeline.surface}
+          panWithOneFinger
+          onTap={() => phase !== 'choosing' && playback.toggle()}
+        >
+          <MarkersLayer markers={path.scenario.markers} />
+          <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
+          {phase === 'choosing' && node.choices && (
+            <ChoiceLayer
+              choices={node.choices}
+              from={from}
+              surface={timeline.surface}
+              onChoose={choose}
+            />
+          )}
+        </Board>
+        <GoalBurst events={timeline.events} time={state.time} />
+      </div>
+
+      {phase === 'ended' && ending && (
+        <div className="quiz-panel play-end">
+          <div className="stars">
+            {[0, 1, 2].map((i) => (
+              <Icon key={i} name="star" size={34} filled={i < stars} />
+            ))}
+          </div>
+          <div className="quiz-prompt">{ending.title}</div>
+          <div className="quiz-feedback">{ending.message}</div>
+          <ol className="play-recap">
+            {path.choices.map((c, i) => (
+              <li key={i}>
+                <span className="dot" style={{ background: GRADE_COLORS[c.grade] }} />
+                <b>{c.label}</b> — {c.explanation}
+              </li>
+            ))}
+          </ol>
+          <div className="play-actions">
+            <button className="btn" onClick={review}>
+              <Icon name="play" size={18} /> Revoir l’action
+            </button>
+            {path.choices.some((c) => c.grade !== 'good') && (
+              <button className="btn" onClick={retryLast}>
+                <Icon name="undo" size={18} /> Rejouer ce moment
+              </button>
+            )}
+            <button className="btn primary" onClick={restart}>
+              <Icon name="turn" size={18} /> Rejouer
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

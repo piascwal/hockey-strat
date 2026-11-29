@@ -220,7 +220,7 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(
         onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <BoardContext.Provider value={{ portrait, tokenScale }}>
+        <BoardContext.Provider value={{ portrait, tokenScale, pxPerMeter: ppm }}>
           <g ref={worldRef} transform={worldTransform(surface, portrait)}>
             <RinkLayer surface={surface} />
             {children}

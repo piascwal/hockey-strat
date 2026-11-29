@@ -23,6 +23,7 @@ export * from './model/types';
 export * from './model/defaults';
 export * from './model/edit';
 export * from './model/repair';
+export * from './model/playTree';
 export * from './eval/frame';
 export * from './eval/stick';
 export * from './eval/timeline';

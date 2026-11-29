@@ -322,3 +322,21 @@ export function resolveIcon(value: string | undefined): IconName | null {
   if (isIconName(value)) return value;
   return value ? (LEGACY[value] ?? null) : null;
 }
+
+/** Icône à l'intérieur d'un dessin SVG (coordonnées du dessin). */
+export function IconSvg({
+  name,
+  x,
+  y,
+  size,
+  color,
+}: {
+  name: IconName;
+  x: number;
+  y: number;
+  size: number;
+  color?: string;
+}) {
+  const C = ICONS[name];
+  return <C x={x} y={y} size={size} color={color} aria-hidden />;
+}

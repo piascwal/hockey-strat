@@ -957,3 +957,65 @@ select {
   height: 50px;
   margin-bottom: 10px;
 }
+
+/* ---------- Jouer l'action ---------- */
+.choice-bubble {
+  cursor: pointer;
+  animation: choice-pop 0.35s ease-out both;
+}
+@keyframes choice-pop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.caption.prompt {
+  outline: 3px solid var(--accent);
+}
+.caption.graded {
+  border-left: 6px solid;
+  text-align: left;
+}
+.play-trail {
+  display: flex;
+  gap: 4px;
+  padding: 0 8px;
+}
+.play-trail span {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+}
+.play-end {
+  max-height: 55%;
+  overflow-y: auto;
+}
+.play-end .stars {
+  justify-content: center;
+}
+.play-recap {
+  margin: 6px 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.play-recap li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 4px 0;
+}
+.play-recap .dot {
+  flex: 0 0 12px;
+  height: 12px;
+  border-radius: 6px;
+  transform: translateY(1px);
+}
+.play-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}

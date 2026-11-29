@@ -8,6 +8,7 @@ import { LibraryScreen } from '../features/library/LibraryScreen';
 import { repository } from '../features/library/storage';
 import { LearnScreen } from '../features/learn/LearnScreen';
 import { QuizScreen } from '../features/quiz/QuizScreen';
+import { PlayScreen } from '../features/play/PlayScreen';
 import { SimScreen } from '../features/sim/SimScreen';
 import { Sheet } from '../shared/ui/Sheet';
 import { Icon, type IconName } from '../shared/ui/Icon';
@@ -18,7 +19,8 @@ type Route =
   | { name: 'library' }
   | { name: 'quiz'; scenario?: Scenario }
   | { name: 'learn' }
-  | { name: 'sim' };
+  | { name: 'sim' }
+  | { name: 'play' };
 
 /** Navigation volontairement simple (pas de routeur) : quelques écrans plein écran. */
 export function App() {
@@ -44,6 +46,7 @@ export function App() {
       )}
       {route.name === 'learn' && <LearnScreen onBack={toBoard} onOpen={toBoard} />}
       {route.name === 'sim' && <SimScreen onBack={toBoard} />}
+      {route.name === 'play' && <PlayScreen onBack={toBoard} />}
       {menuOpen && <MainMenu onClose={() => setMenuOpen(false)} go={(r) => setRoute(r)} />}
       <ToastHost />
     </>
@@ -73,6 +76,9 @@ function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
       <div className="menu-list">
         {entry('new', 'Nouvelle ardoise', 'Joueurs déjà en place, prêts à bouger', () =>
           load(createStarterScenario()),
+        )}
+        {entry('trophy', 'Jouer l’action', 'Une action de bout en bout : à toi de choisir', () =>
+          go({ name: 'play' }),
         )}
         {entry('library', 'Stratégies', 'Mes stratégies enregistrées et exemples', () =>
           go({ name: 'library' }),

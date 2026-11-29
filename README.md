@@ -22,6 +22,19 @@ pas de hors-jeu, respect du gardien).
 Application **mobile d’abord** (portrait ou paysage : le terrain pivote), installable (PWA),
 données enregistrées sur l’appareil, partage par fichier.
 
+## Jouer l’action
+
+Une action de jeu de bout en bout (ex. « Contre-attaque depuis le gardien ») : elle s’arrête aux moments clés,
+l’enfant **touche son choix directement sur la glace** (passe, esquive, espace libre, tir…) et l’action continue
+selon ce choix, avec les mêmes joueurs et les mêmes positions. Chaque choix est noté (bon / jouable mais risqué /
+mauvais) et expliqué. À la fin : étoiles, récapitulatif, « Revoir l’action », « Rejouer ce moment ».
+
+Côté code, c’est un **arbre de jeu** (`packages/engine/src/model/playTree.ts`) : chaque nœud est une suite
+d’étapes et ses choix mènent à d’autres nœuds ; un chemin redevient un scénario normal. Les tests vérifient
+automatiquement **tous les chemins** (cohérence, but ou perte de palet annoncés réellement à l’écran, aucune
+crosse adverse sur le palet quand on ne fait que de bons choix). Pour ajouter une action : un fichier dans
+`apps/web/src/content/play/` puis l’ajouter à `PLAY_TREES`.
+
 ## Utilisation (au doigt)
 
 | Geste                       | Effet                                                                                                                          |
