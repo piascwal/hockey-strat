@@ -1,6 +1,7 @@
 import type { Scenario, Step } from '@hockey-strat/engine';
 import { P, ally, goalie, me, opp, scenario, steps } from '../builders';
 import { FFHG_QUIZZES } from './ffhg';
+import { FFHG_PUCK_QUIZZES } from './ffhgPuck';
 
 /**
  * Quiz visuels : la scène se joue, s'arrête au moment clé et l'enfant choisit.
@@ -399,10 +400,16 @@ export const QUIZ_PACKS: QuizPack[] = [
     scenarios: BASIC_QUIZZES,
   },
   {
-    id: 'ffhg',
-    title: 'Règles et principes FFHG (U9 / U11)',
+    id: 'ffhg-puck',
+    title: 'Notre ami le palet (FFHG)',
     description:
-      'Le format fédéral sur tiers de glace : changement à la sonnerie, pas de charge, pas de hors-jeu, respect du gardien.',
+      'Garder, partager, protéger, récupérer : les 4 verbes de la Philosophie d’Actions FFHG. Plus le palet libre et « tout le monde défend ».',
+    scenarios: FFHG_PUCK_QUIZZES,
+  },
+  {
+    id: 'ffhg',
+    title: 'Règles du tiers de glace (FFHG U9 / U11)',
+    description: 'Changement à la sonnerie, pas de charge, pas de hors-jeu, respect du gardien.',
     scenarios: FFHG_QUIZZES,
   },
 ];

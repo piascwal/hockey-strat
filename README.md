@@ -15,8 +15,9 @@ Spécificités pour les enfants :
 - **Exemples** et **conseils** issus des programmes Hockey Canada (U9), USA Hockey (ADM) et FFHG.
 - Le gardien se place **automatiquement** entre le palet et sa cage.
 
-Quiz « Règles et principes FFHG » sur le format fédéral U9 / U11 (tiers de glace) : changement à la
-sonnerie, pas de charge, pas de hors-jeu, respect du gardien.
+Quiz FFHG sur le format fédéral U9 / U11 (tiers de glace) : « Notre ami le palet » (garder, partager,
+protéger, récupérer, palet libre, tout le monde défend) et règles (changement à la sonnerie, pas de charge,
+pas de hors-jeu, respect du gardien).
 
 Application **mobile d’abord** (portrait ou paysage : le terrain pivote), installable (PWA),
 données enregistrées sur l’appareil, partage par fichier.
@@ -116,6 +117,8 @@ gardien, plot, cage, dribbles, passe, tir) dessinées dans `apps/web/src/shared/
 (grille 24 px, trait 2 px, extrémités arrondies). Aucune emoji dans l’interface.
 
 ## Sources pédagogiques
+
+- [FFHG — Philosophie d’Actions (MAJ 07/10/2024)](https://www.hockeyfrance.com/wp-content/uploads/2024/10/Philosophie_dAction_V2_grand_public-MAJ-07.10.2024.pdf) : « Notre ami le palet » (garder, partager, protéger, récupérer), pas de poste fixe en U9/U11, palets libres et 1c1 en U11
 
 - [FFHG — cahier des charges des rencontres U9 / U11 / U13 (2025-26)](https://www.hockeyfrance.com/wp-content/uploads/2025/10/FFHG-2025.26_CAHIER-DES-CHARGES-U9_U11_U13-vFinale.pdf)
 - [FFHG — cahier des charges U9 / U11 / U13, ligue Sud-Est (pas de hors-jeu ni de dégagement interdit)](https://sud-est.ffhg.org/wp-content/uploads/2025/09/CAHIER-DES-CHARGES-U9_U11_U13-25-26-ZSE.pdf)

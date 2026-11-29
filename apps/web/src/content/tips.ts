@@ -15,6 +15,35 @@ export interface Tip {
 
 export const TIPS: Tip[] = [
   {
+    icon: 'puck',
+    title: 'Notre ami le palet (FFHG)',
+    kid: 'J’ai le palet : je le garde, je le partage ou je le protège. Je ne l’ai pas : je le récupère.',
+    coach: [
+      'Les 4 verbes des jeux d’opposition de la FFHG (Philosophie d’Actions, p. 12).',
+      'U11 : travailler les palets libres et le 1 contre 1, en attaque comme en défense (p. 14).',
+    ],
+  },
+  {
+    icon: 'ally',
+    title: 'Tous les postes (FFHG)',
+    kid: 'Tout le monde attaque, tout le monde défend. Et chacun peut essayer d’être gardien.',
+    coach: [
+      'U9 : pas de poste d’attaquant ni de défenseur ; le gardien n’est pas fixe (p. 10).',
+      'U11 : toujours pas de poste fixe, les enfants tiennent tous les postes (p. 10).',
+    ],
+  },
+  {
+    icon: 'star',
+    title: 'Ce que la FFHG veut développer',
+    kid: 'Je respecte tout le monde, je fais attention, j’ose essayer et je joue pour l’équipe.',
+    coach: [
+      'Fair-play, attention, confiance, initiative dans le jeu, accepter la critique, esprit d’équipe (p. 5).',
+      'U9 « s’entraîner pour apprendre » : 50 % gestes techniques, 40 % comportements de jeu (p. 13).',
+      'Le match est un entraînement de plus : 1 à 3 thèmes par match, même temps de jeu pour tous (p. 11).',
+      'Parents : patience, accepter l’erreur, encourager la confiance et l’initiative (p. 8).',
+    ],
+  },
+  {
     icon: 'eye',
     title: 'Tête haute',
     kid: 'Je regarde devant moi, pas mon palet.',
@@ -106,6 +135,11 @@ export const TIPS: Tip[] = [
 ];
 
 export const SOURCES: { label: string; url: string }[] = [
+  {
+    label:
+      'FFHG — Philosophie d’Actions, feuille de route pour le développement des joueuses et des joueurs (MAJ 07/10/2024)',
+    url: 'https://www.hockeyfrance.com/wp-content/uploads/2024/10/Philosophie_dAction_V2_grand_public-MAJ-07.10.2024.pdf',
+  },
   {
     label:
       'FFHG — cahier des charges des rencontres U9 / U11 / U13 (format tiers de glace, changements, charges)',
