@@ -1,0 +1,32 @@
+{
+  "name": "hockey-strat",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ardoise tactique de hockey pédagogique pour enfants (8-10 ans) : tableau, étapes, lecture animée, quiz.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @hockey-strat/web",
+    "build": "npm run build -w @hockey-strat/web",
+    "preview": "npm run preview -w @hockey-strat/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "check": "npm run typecheck && npm run lint && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.0.0",
+    "prettier": "^3.6.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,117 @@
+# 🏒 Ardoise Hockey
+
+Ardoise tactique **pédagogique** pour coacher un enfant de 8-10 ans (U9 / U11) au hockey :
+on place les joueurs, on dessine leurs déplacements **étape par étape**, puis on regarde
+toute la stratégie comme une petite vidéo (pause, pas à pas, vitesse).
+
+Spécificités pour les enfants :
+
+- **Portée de crosse visible** : cercle rouge autour de chaque adversaire (il devient plein quand
+  sa crosse peut toucher le palet) et cercle pointillé orange = « c’est ici que ta feinte doit commencer ».
+- **Crosses animées** : petits dribbles (rapides, serrés) et grands dribbles (amples) gauche/droite.
+- **Consignes** par étape, affichées pendant la lecture (« Tête haute ! »).
+- **Quiz visuels** : la scène se joue, s’arrête, l’enfant choisit (gauche, droite, dribbler,
+  demi-tour, passer, tirer…). La bonne réponse joue la suite ; une mauvaise montre la conséquence.
+- **Exemples** et **conseils** issus des programmes Hockey Canada (U9), USA Hockey (ADM) et FFHG.
+- Le gardien se place **automatiquement** entre le palet et sa cage.
+
+Application **mobile d’abord** (portrait ou paysage : le terrain pivote), installable (PWA),
+données enregistrées sur l’appareil, partage par fichier.
+
+## Utilisation (au doigt)
+
+| Geste                       | Effet                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Glisser un joueur           | **Départ** : le placer · **Étape n** : dessiner son trajet (il suit le doigt)                                                  |
+| Glisser le palet            | lâché sur un joueur = **passe**, dans/près d’une cage = **tir**, ailleurs = palet qui glisse                                   |
+| **Appui long** sur la glace | menu radial : ajouter allié / adversaire / gardien / « Moi » / palet / plot, stylo, nouvelle étape, consigne, question de quiz |
+| Appui long sur un joueur    | petits / grands dribbles / sans dribble, patin arrière, partir plus tard, lui passer, voler le palet, effacer son trajet…      |
+| Bouton `〰️ Petits dribbles` | change le style de conduite (du joueur sélectionné, et par défaut)                                                             |
+| ✏️                          | stylo (couleurs, flèche, gomme)                                                                                                |
+| `＋` / `1 2 3…`             | ajouter / choisir une étape (toucher l’étape choisie = consigne, durée, dupliquer, supprimer, quiz)                            |
+| ▶                           | lecture complète ; ⏮ ⏭ étape par étape ; ☰ = pause automatique à chaque étape                                                 |
+| 🔍                          | zoom zone d’attaque / notre zone / toute la glace                                                                              |
+
+Les exemples intégrés ne sont jamais modifiés : dès qu’on y touche, une copie est créée dans
+« Mes stratégies » (sauvegarde automatique).
+
+## Démarrer
+
+```bash
+npm install
+npm run dev        # http://localhost:5173/hockey-strat/
+npm run check      # typecheck + lint + tests
+npm run build      # apps/web/dist
+```
+
+## Déploiement GitHub Pages
+
+Le workflow `.github/workflows/deploy.yml` construit et publie à chaque push sur `main`.
+Une seule fois : **Settings → Pages → Source : GitHub Actions**.
+Le site sera servi sur `https://<utilisateur>.github.io/hockey-strat/`.
+
+## Architecture
+
+Monorepo npm workspaces, TypeScript strict.
+
+```
+packages/engine/          @hockey-strat/engine — AUCUNE dépendance, ni DOM ni React
+  src/math/               vecteurs, trajectoires lissées (Catmull-Rom, abscisse curviligne), simplification
+  src/surface/            patinoires décrites comme données (glace 60×30, roller 40×20) + cages
+  src/model/              Scenario (joueurs, étapes, déplacements, actions du palet, dessins, quiz)
+                          + opérations d’édition immuables (edit.ts) + constantes « enfant » (defaults.ts)
+  src/eval/               ScenarioTimeline : scénario → Frame à n’importe quel instant t
+                          (crosses, dribbles, passes, tirs, gardien auto, portée de crosse, événements)
+  src/playback/           horloge de lecture (play/pause/seek/vitesse/pas à pas), pilotée par tick()
+  src/sim/                simulation de match par ticks → mêmes Frame (base d’un futur jeu de gestion)
+
+apps/web/                 @hockey-strat/web — React 19 + Vite + Zustand
+  src/features/board/     rendu SVG générique d’une Frame (terrain, joueurs, crosses, portées)
+  src/features/editor/    ardoise : store (historique, auto-sauvegarde), gestes, menu radial, feuilles
+  src/features/playback/  lien horloge ↔ requestAnimationFrame, barre de lecture
+  src/features/quiz/      déroulé des questions (logique pure dans quizModel.ts)
+  src/features/library/   stockage local (validé par zod), import/export de fichiers
+  src/features/learn/     conseils du coach
+  src/features/sim/       démo de la simulation en accéléré
+  src/content/            exemples, quiz et conseils (données TypeScript, testées)
+```
+
+### Le contrat central : `Frame` / `FrameSource`
+
+```ts
+interface FrameSource {
+  surfaceId: string;
+  roster: RosterEntry[]; // qui est sur la glace
+  duration: number;
+  stops: number[]; // fins d’étape
+  events: TimelineEvent[]; // passe, tir, but, vol…
+  frameAt(t: number): Frame; // positions, orientations, crosses, palet, menaces
+}
+```
+
+Le rendu ne connaît que ce contrat. Deux sources existent :
+
+- `ScenarioTimeline` (scénario par étapes, déterministe et sans état : on peut avancer, reculer, sauter) ;
+- `RecordedFrameSource` produit par `recordMatch()` (simulation par ticks, rejouable et accélérable).
+
+Pour un futur jeu « à la Football Manager », il suffit d’enrichir `src/sim` (qualités des joueurs,
+tactiques, IA) : l’affichage, la lecture accélérée et la timeline fonctionnent déjà.
+
+Une règle ESLint interdit au moteur d’importer React, l’app ou des API navigateur.
+
+### Ajouter un scénario d’exemple
+
+Créer `apps/web/src/content/scenarios/monScenario.ts` avec les helpers de `builders.ts`
+(`me`, `ally`, `opp`, `goalie`, `steps`…), puis l’ajouter à `EXAMPLES` dans `content/index.ts`.
+Les tests de `content.test.ts` vérifient automatiquement qu’il compile, qu’il respecte le schéma
+et que, dans la « bonne » façon de faire, aucune crosse adverse ne touche le palet.
+
+## Sources pédagogiques
+
+- [Hockey Canada — M9 / U9 : compétences et points clés](https://www.hockeycanada.ca/en-ca/hockey-programs/coaching/under-9/coaches/skills)
+- [Hockey Canada — plans de pratique U9 (phase 2)](https://cdn.hockeycanada.ca/hockey-canada/Hockey-Programs/Coaching/u9-program/downloads/2022/u9-practice-plans-phase-2-f.pdf)
+- [Hockey Canada — contrôle de rondelle](https://cdn.hockeycanada.ca/hockey-canada/Hockey-Programs/Players/Downloads/2020/puck-control-overview-e.pdf)
+- [USA Hockey ADM — 8U Fundamentals](https://portal.usahockey.com/cx/president/hockey-devlopment/8u_fundamentals_stage-adm.pdf)
+- [USA Hockey ADM — 10U Learn to Train](https://portal.usahockey.com/cx/president/hockey-devlopment/10u_learn_to_train_stage-adm.pdf)
+- [FFHG — Philosophie d’action](https://www.hockeyfrance.com/wp-content/uploads/2024/10/Philosophie_dAction_V2_grand_public-MAJ-07.10.2024.pdf)
+- [IIHF — tactiques offensives individuelles](https://www.hockeyeasternontario.ca/media/n4pf15hp/iihf_coachdev_off_tactics.pdf)

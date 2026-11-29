@@ -1,0 +1,13 @@
+{
+  "name": "Ardoise Hockey",
+  "short_name": "Ardoise",
+  "description": "Ardoise tactique de hockey pédagogique pour enfants.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f2744",
+  "theme_color": "#0f2744",
+  "lang": "fr",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { compileScenario, type Scenario } from '@hockey-strat/engine';
+import { parseScenario } from '../features/library/schema';
+import { EXAMPLES, QUIZZES } from './index';
+import { soloRush } from './scenarios/soloRush';
+
+/** Contrôle de cohérence de tout le contenu pédagogique. */
+function threatsWhileHomeCarries(s: Scenario): { t: number; ids: readonly string[] }[] {
+  const tl = compileScenario(s);
+  const out: { t: number; ids: readonly string[] }[] = [];
+  const team = new Map(s.players.map((p) => [p.id, p.team]));
+  for (let t = 0; t <= tl.duration; t += 0.04) {
+    const f = tl.frameAt(t);
+    if (f.puck?.carrierId && team.get(f.puck.carrierId) === 'home' && f.threats.length)
+      out.push({ t, ids: f.threats });
+  }
+  return out;
+}
+
+describe('contenu', () => {
+  it.each([...EXAMPLES, ...QUIZZES].map((s) => [s.title, s] as const))(
+    '%s : compile sans avertissement et valide le schéma',
+    (_t, s) => {
+      const tl = compileScenario(s);
+      expect(tl.warnings).toEqual([]);
+      expect(tl.duration).toBeGreaterThan(1);
+      expect(parseScenario(JSON.parse(JSON.stringify(s)))).not.toBeNull();
+    },
+  );
+
+  it('remontée solo : passe du gardien, aucune crosse adverse ne touche le palet, but final', () => {
+    const tl = compileScenario(soloRush);
+    expect(tl.events[0]).toMatchObject({ type: 'pass', playerId: 'g-home' });
+    expect(threatsWhileHomeCarries(soloRush)).toEqual([]);
+    const goal = tl.events.find((e) => e.type === 'goal');
+    expect(goal?.team).toBe('home');
+    expect(goal?.playerId).toBe('me');
+    // Deux esquives vers l'extérieur (vers la bande, y croissant) avant de repiquer au centre.
+    const ys = tl.steps.map((st) => st.end.positions.me!.y);
+    expect(ys[2]!).toBeGreaterThan(ys[1]! + 3);
+    expect(ys[4]!).toBeGreaterThan(ys[3]! + 1.5);
+    expect(ys[ys.length - 1]!).toBeLessThan(15);
+  });
+
+  it.each(EXAMPLES.filter((s) => s.id !== 'ex-defense-between').map((s) => [s.title, s] as const))(
+    '%s : la bonne façon de faire ne laisse jamais le palet à portée adverse',
+    (_t, s) => {
+      expect(threatsWhileHomeCarries(s)).toEqual([]);
+    },
+  );
+
+  it.each(QUIZZES.map((s) => [s.title, s] as const))(
+    '%s : contient une question avec une seule bonne réponse',
+    (_t, s) => {
+      const defensive = s.tags?.includes('défense');
+      const decisions = s.steps.filter((st) => st.decision);
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]!.decision!.options.filter((o) => o.correct)).toHaveLength(1);
+      if (!defensive) expect(threatsWhileHomeCarries(s)).toEqual([]);
+    },
+  );
+});
