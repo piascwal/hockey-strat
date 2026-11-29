@@ -291,6 +291,7 @@ export function SettingsSheet({ onClose }: { onClose(): void }) {
         ['small', CARRY_STYLE_LABELS.small],
         ['wide', CARRY_STYLE_LABELS.wide],
         ['carry', CARRY_STYLE_LABELS.carry],
+        ['protect', CARRY_STYLE_LABELS.protect],
       ])}
       <label>Flèches de trajectoire en édition</label>
       {seg('notation', [

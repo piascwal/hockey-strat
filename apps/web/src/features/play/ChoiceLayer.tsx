@@ -63,7 +63,7 @@ export function ChoiceLayer({
     return Math.atan2(s.y, s.x);
   });
   const spread = layoutChoices(angles);
-  const margin = r * 1.2;
+  const margin = r * 1.8;
 
   const placed = choices.map((c, i) => {
     const a = spread[i]!;
@@ -92,8 +92,8 @@ export function ChoiceLayer({
           pointerEvents="none"
         />
       ))}
-      {placed.map(({ c, pos, screenDir }, i) => {
-        const icon = resolveIcon(c.icon);
+      {placed.map(({ c, pos, screenDir }) => {
+        // Étiquettes d'abord (dessous) : elles ne captent pas le toucher.
         const labelW = c.label.length * font * 0.56 + px(14);
         const labelH = font * 1.7;
         // Étiquette du côté opposé au joueur, pour ne pas recouvrir les autres bulles.
@@ -116,23 +116,11 @@ export function ChoiceLayer({
               : -(r + px(4) + labelH / 2);
         return (
           <g
-            key={c.id}
-            className="choice-bubble"
-            style={{ animationDelay: `${i * 80}ms` }}
+            key={`label-${c.id}`}
+            className="choice-label"
             transform={`translate(${pos.x} ${pos.y}) rotate(${portrait ? 90 : 0})`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onChoose(c);
-            }}
-            onPointerDown={(e) => e.stopPropagation()}
-            role="button"
-            aria-label={c.label}
+            pointerEvents="none"
           >
-            <circle r={r * 1.4} fill="transparent" />
-            <circle r={r} fill="#fff" stroke="#ff8a1f" strokeWidth={px(3)} />
-            {icon && (
-              <IconSvg name={icon} x={-r * 0.62} y={-r * 0.62} size={r * 1.24} color="#10233d" />
-            )}
             <rect
               x={lx - labelW / 2}
               y={ly - labelH / 2}
@@ -154,6 +142,31 @@ export function ChoiceLayer({
             >
               {c.label}
             </text>
+          </g>
+        );
+      })}
+      {placed.map(({ c, pos }, i) => {
+        // Bulles ensuite (dessus) : seules zones à toucher.
+        const icon = resolveIcon(c.icon);
+        return (
+          <g
+            key={c.id}
+            className="choice-bubble"
+            style={{ animationDelay: `${i * 80}ms` }}
+            transform={`translate(${pos.x} ${pos.y}) rotate(${portrait ? 90 : 0})`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onChoose(c);
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            role="button"
+            aria-label={c.label}
+          >
+            <circle r={r * 1.15} fill="transparent" />
+            <circle r={r} fill="#fff" stroke="#ff8a1f" strokeWidth={px(3)} />
+            {icon && (
+              <IconSvg name={icon} x={-r * 0.62} y={-r * 0.62} size={r * 1.24} color="#10233d" />
+            )}
           </g>
         );
       })}

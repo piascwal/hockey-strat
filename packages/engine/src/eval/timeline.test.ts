@@ -105,4 +105,36 @@ describe('ScenarioTimeline', () => {
     );
     expect(tl.warnings).toHaveLength(1);
   });
+
+  it('protéger le palet : le palet passe du côté opposé à l’adversaire, même immobile', () => {
+    const near: Player = { ...d1, pos: { x: 12.5, y: 15 } };
+    const base = { players: [me, near], puck: { carrier: 'me' } as const };
+    const plain = compileScenario(
+      createScenario({ ...base, steps: [createStep({ duration: 1 })] }),
+    );
+    const shield = compileScenario(
+      createScenario({
+        ...base,
+        steps: [createStep({ duration: 1, moves: { me: { path: [], style: 'protect' } } })],
+      }),
+    );
+    const dPlain = distance(plain.frameAt(1).puck!.pos, near.pos);
+    const dShield = distance(shield.frameAt(1).puck!.pos, near.pos);
+    expect(dShield).toBeGreaterThan(dPlain + 1);
+    expect(shield.frameAt(1).threats).toEqual([]);
+  });
+
+  it('une passe qui traverse la portée de crosse adverse est interceptable', () => {
+    const blocker: Player = { ...d1, pos: { x: 15, y: 11.5 } };
+    const tl = compileScenario(
+      createScenario({
+        players: [me, mate, blocker],
+        puck: { carrier: 'me' },
+        steps: [createStep({ puck: { type: 'pass', to: 'mate' } })],
+      }),
+    );
+    const seen = new Set<string>();
+    for (let t = 0; t < tl.duration; t += 0.02) tl.frameAt(t).threats.forEach((id) => seen.add(id));
+    expect(seen.has('d1')).toBe(true);
+  });
 });

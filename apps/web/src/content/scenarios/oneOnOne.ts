@@ -43,7 +43,8 @@ export const oneOnOne = scenario({
     {
       title: 'Tir dans le coin',
       note: 'Vise le côté que le gardien ne couvre pas.',
-      puck: { type: 'shot', target: P(56.3, 14.2) },
+      moves: { 'g-away': { path: [P(55.3, 16.4)] } },
+      puck: { type: 'shot', target: P(56.3, 14.2), delay: 0.5 },
     },
   ]),
 });

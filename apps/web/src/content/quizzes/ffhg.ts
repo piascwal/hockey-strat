@@ -110,8 +110,8 @@ export const ffhgNoCheck = scenario({
               {
                 title: 'Tu le pousses…',
                 moves: {
-                  me: { path: [P(15.6, 17.6)] },
-                  a1: { path: [P(12, 17.5)], style: 'small' },
+                  me: { path: [P(16.5, 16.2)] },
+                  a1: { path: [P(15.2, 18.7), P(12, 18)], style: 'small' },
                 },
               },
               {
@@ -166,7 +166,7 @@ export const ffhgGoalie = scenario({
             feedback:
               'Non : on ne pousse ni le gardien ni le palet qu’il tient. C’est dangereux et le but ne compterait pas.',
             outcome: outcome('fg-b', [
-              { title: 'Tu fonces sur le gardien…', moves: { me: { path: [P(25.9, 10.8)] } } },
+              { title: 'Tu fonces sur le gardien…', moves: { me: { path: [P(25.2, 10.9)] } } },
             ]),
           },
         ],
@@ -191,7 +191,7 @@ export const ffhgNoOffside = scenario({
   steps: steps('fo', [
     {
       title: 'Tu sors de ta zone',
-      moves: { me: { path: [P(12, 13)], style: 'small' }, d1: { path: [P(16, 12.6)] } },
+      moves: { me: { path: [P(12, 13)], style: 'small' }, d1: { path: [P(15.5, 14.8)] } },
     },
     {
       title: 'Passe à ton partenaire',
@@ -224,7 +224,11 @@ export const ffhgNoOffside = scenario({
       moves: { mate: { path: [P(23, 7)] } },
       puck: { type: 'pass', to: 'mate' },
     },
-    { title: 'Il tire', puck: { type: 'shot', target: P(28, 10.6) } },
+    {
+      title: 'Il tire',
+      moves: { 'g-away': { path: [P(26.8, 8.2)] } },
+      puck: { type: 'shot', target: P(28, 10.75), delay: 0.5 },
+    },
   ]),
 });
 

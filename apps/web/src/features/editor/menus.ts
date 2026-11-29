@@ -21,6 +21,7 @@ import type { RadialItem } from './RadialMenu';
 import type { IconName } from '../../shared/ui/Icon';
 import type { HitTarget } from './interactions';
 import { useEditor } from './store';
+import { applyShot, toggleProtect } from './puckActions';
 
 export interface MenuContext {
   target: HitTarget;
@@ -111,6 +112,24 @@ export function buildMenu(ctx: MenuContext): RadialItem[] {
         items.push(
           item('carry', 'carry', 'Sans dribble', setStyle('carry'), { on: move.style === 'carry' }),
         );
+      }
+      if (carrier) {
+        items.push(
+          item(
+            'protect',
+            'shield',
+            'Protéger le palet',
+            () => st.apply((s) => toggleProtect(s, stepIndex, player.id, 'small')),
+            { on: move?.style === 'protect' },
+          ),
+        );
+        if (!step.puck) {
+          items.push(
+            item('shoot', 'shot', 'Tirer au but', () =>
+              st.apply((s) => applyShot(s, ctx.timeline, stepIndex, player.id)),
+            ),
+          );
+        }
       }
       if (move) {
         items.push(

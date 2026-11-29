@@ -8,12 +8,14 @@ import {
 } from '@hockey-strat/engine';
 import { Icon, type IconName } from '../../shared/ui/Icon';
 import { deleteAction } from './menus';
+import { applyShot, toggleProtect } from './puckActions';
 import { useEditor, type Selection } from './store';
 
 const STYLES: { style: CarryStyle; icon: IconName }[] = [
   { style: 'small', icon: 'wave-small' },
   { style: 'wide', icon: 'wave-wide' },
   { style: 'carry', icon: 'carry' },
+  { style: 'protect', icon: 'shield' },
 ];
 
 function puckActionLabel(a: PuckAction, doc: Scenario): string {
@@ -100,6 +102,25 @@ export function ActionBar({
             <Icon name={icon} size={22} />
           </button>
         ))}
+      {isCarrier && !move && (
+        <button
+          className="chip-btn"
+          onClick={() => apply((s) => toggleProtect(s, stepIndex, player.id, 'small'))}
+          title="Protéger le palet"
+          aria-label="Protéger le palet"
+        >
+          <Icon name="shield" size={22} />
+        </button>
+      )}
+      {isCarrier && !a && (
+        <button
+          className="chip-btn"
+          onClick={() => apply((s) => applyShot(s, timeline, stepIndex, player.id))}
+          aria-label="Tirer au but"
+        >
+          <Icon name="shot" size={22} /> Tir
+        </button>
+      )}
       {move && (
         <button
           className="chip-btn danger"
@@ -119,7 +140,9 @@ export function ActionBar({
           {a.type === 'shot' ? 'Tir' : a.type === 'pass' ? 'Passe' : 'Palet'}
         </button>
       )}
-      {!move && !involved && <span className="bar-hint">Glisse-le pour tracer son trajet</span>}
+      {!move && !involved && !isCarrier && (
+        <span className="bar-hint">Glisse-le pour tracer son trajet</span>
+      )}
       {close}
     </div>
   );

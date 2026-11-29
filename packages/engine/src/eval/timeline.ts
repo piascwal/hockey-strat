@@ -75,6 +75,8 @@ export interface CompiledStep {
   readonly start: StepState;
   end: StepState;
   readonly moves: ReadonlyMap<string, CompiledMove>;
+  /** Porteurs qui protègent le palet pendant cette étape (corps entre le palet et l'adversaire). */
+  readonly protect: ReadonlySet<string>;
   readonly puck: CompiledPuck;
 }
 
@@ -166,7 +168,7 @@ export class ScenarioTimeline implements FrameSource {
       players[p.id] = this.playerFrame(p, loc);
     }
     const puck = this.puckFrame(loc, players);
-    const { threats, warnings } = this.computeThreats(puck, players);
+    const { threats, warnings } = this.computeThreats(loc, puck, players);
     return {
       t: time,
       players,
@@ -203,6 +205,7 @@ export class ScenarioTimeline implements FrameSource {
     start: StepState,
   ): CompiledStep {
     const moves = new Map<string, CompiledMove>();
+    const protect = new Set<string>();
     const action = this.validateAction(step.puck, start, index);
     const carriers = new Set<string>();
     if (start.carrier) carriers.add(start.carrier);
@@ -214,6 +217,7 @@ export class ScenarioTimeline implements FrameSource {
     for (const [playerId, move] of Object.entries(step.moves)) {
       const player = this.players.get(playerId);
       const from = start.positions[playerId];
+      if (player && move.style === 'protect') protect.add(playerId);
       if (!player || !from || move.path.length === 0) continue;
       const path = samplePath([from, ...move.path]);
       if (path.length < 0.05) continue;
@@ -243,6 +247,7 @@ export class ScenarioTimeline implements FrameSource {
       start,
       end: start,
       moves,
+      protect,
       puck: { type: 'none' },
     };
 
@@ -440,7 +445,7 @@ export class ScenarioTimeline implements FrameSource {
       const anchor = this.puckAnchor(this.locGlobal(loc.global - PHYSICS.goalieLag, step));
       if (!anchor) return startPos;
       const guard = guardPoint(this.ownGoal(p.team), anchor);
-      const w = easings.inOut(clamp01(loc.local / 0.5));
+      const w = easings.inOut(clamp01(loc.local / PHYSICS.goalieBlend));
       return lerp(startPos, guard, w);
     }
     return startPos;
@@ -448,7 +453,8 @@ export class ScenarioTimeline implements FrameSource {
 
   private isAutoGuarding(p: Player, step: CompiledStep): boolean {
     if (p.role !== 'goalie' || p.autoGuard === false) return false;
-    if (step.moves.has(p.id)) return false;
+    // Un déplacement explicite (même nul : « reste là ») désactive le placement automatique.
+    if (step.moves.has(p.id) || step.step.moves[p.id]) return false;
     if (step.start.carrier === p.id) return false;
     const a = step.puck;
     if (a.type !== 'none' && (a.to === p.id || a.from === p.id)) return false;
@@ -549,7 +555,39 @@ export class ScenarioTimeline implements FrameSource {
     return { style: m.style, time: elapsed, envelope: env };
   }
 
+  /**
+   * Intensité de la protection du palet (0..1), avec une transition douce
+   * quand on commence ou qu'on arrête de protéger d'une étape à l'autre.
+   */
+  private protectWeight(p: Player, loc: Loc): number {
+    const step = loc.step;
+    if (!step) return 0;
+    const cur = step.protect.has(p.id);
+    const prev = this.steps[step.index - 1]?.protect.has(p.id) ?? false;
+    const ramp = clamp01(loc.local / PHYSICS.turnBlend);
+    if (cur) return prev ? 1 : ramp;
+    return prev ? 1 - ramp : 0;
+  }
+
+  /** Adversaire le plus proche (pour savoir de quel côté protéger le palet). */
+  private nearestOpponentPos(p: Player, loc: Loc, from: Vec2): Vec2 | null {
+    let best: { pos: Vec2; d: number } | null = null;
+    for (const q of this.scenario.players) {
+      if (q.team === p.team) continue;
+      const pos = this.body(q, loc);
+      const d = distance(pos, from);
+      if (!best || d < best.d) best = { pos, d };
+    }
+    return best?.pos ?? null;
+  }
+
   private stickOf(p: Player, loc: Loc, pos: Vec2, facing: number, carrying: boolean) {
+    let protect: { from: Vec2; weight: number } | undefined;
+    if (carrying) {
+      const weight = this.protectWeight(p, loc);
+      const from = weight > 0 ? this.nearestOpponentPos(p, loc, pos) : null;
+      if (from) protect = { from, weight };
+    }
     return computeStick({
       pos,
       facing,
@@ -557,6 +595,7 @@ export class ScenarioTimeline implements FrameSource {
       hand: p.hand ?? 'left',
       carrying,
       dribble: this.dribbleOf(p, loc, carrying),
+      protect,
     });
   }
 
@@ -621,18 +660,33 @@ export class ScenarioTimeline implements FrameSource {
     return { pos: this.truePuckPos(loc), carrierId: null, state };
   }
 
-  private computeThreats(puck: PuckFrame | null, players: Record<string, PlayerFrame>) {
+  /**
+   * Crosses adverses qui peuvent toucher le palet : quand il est porté, mais aussi
+   * pendant une passe (interception) ou un tir (contré par un joueur de champ).
+   */
+  private computeThreats(loc: Loc, puck: PuckFrame | null, players: Record<string, PlayerFrame>) {
     const threats: string[] = [];
     const warnings: string[] = [];
-    if (!puck || !puck.carrierId) return { threats, warnings };
-    const carrierTeam = this.players.get(puck.carrierId)?.team;
+    if (!puck) return { threats, warnings };
+    let team: TeamSide | undefined;
+    let skatersOnly = false;
+    if (puck.carrierId) team = this.players.get(puck.carrierId)?.team;
+    else {
+      const a = loc.step?.puck;
+      const inFlight = a && a.type !== 'none' && loc.local >= a.start && loc.local < a.end;
+      if (inFlight && (a.type === 'pass' || a.type === 'shot') && a.from) {
+        team = this.players.get(a.from)?.team;
+        skatersOnly = a.type === 'shot';
+      }
+    }
+    if (!team) return { threats, warnings };
     for (const r of this.roster) {
-      if (r.team === carrierTeam) continue;
+      if (r.team === team || (skatersOnly && r.role === 'goalie')) continue;
       const pf = players[r.id];
       if (!pf) continue;
       const d = distance(pf.pos, puck.pos);
       if (d <= r.reach) threats.push(r.id);
-      else if (d <= r.reach + STICK.dekeMargin) warnings.push(r.id);
+      else if (puck.carrierId && d <= r.reach + STICK.dekeMargin) warnings.push(r.id);
     }
     return { threats, warnings };
   }

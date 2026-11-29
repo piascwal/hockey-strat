@@ -12,6 +12,7 @@ import {
 import { PlayerToken, Puck } from '../../board/FrameLayer';
 import { TEAM_COLORS } from '../../board/colors';
 import type { Selection } from '../store';
+import { IconSvg } from '../../../shared/ui/Icon';
 
 /**
  * Notation classique des schémas de hockey :
@@ -86,6 +87,16 @@ export const PathOverlay = memo(function PathOverlay({
               opacity={0.85}
             />
             <Arrowhead points={points} color={color} />
+          </g>
+        );
+      })}
+      {[...step.protect].map((id) => {
+        const pf = endFrame.players[id];
+        if (!pf) return null;
+        return (
+          <g key={`protect-${id}`} transform={`translate(${pf.pos.x} ${pf.pos.y - 1.9})`}>
+            <circle r={0.75} fill="#fff" stroke="#1fa35b" strokeWidth={0.12} />
+            <IconSvg name="shield" x={-0.5} y={-0.5} size={1} color="#1fa35b" />
           </g>
         );
       })}

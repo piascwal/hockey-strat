@@ -31,7 +31,7 @@ export const twoOnOne = scenario({
       moves: {
         me: { path: [P(41.5, 18.2)], style: 'small' },
         mate: { path: [P(43, 10)] },
-        d1: { path: [P(44.5, 16.4)] },
+        d1: { path: [P(44.2, 20.4)] },
       },
     },
     {
@@ -43,8 +43,8 @@ export const twoOnOne = scenario({
     {
       title: 'Il tire, toi tu vas au but',
       note: 'Va devant la cage pour un éventuel rebond.',
-      moves: { me: { path: [P(51, 17)] } },
-      puck: { type: 'shot', target: P(56.3, 15.7) },
+      moves: { me: { path: [P(51, 17)] }, 'g-away': { path: [P(55.3, 14)] } },
+      puck: { type: 'shot', target: P(56.3, 15.75), delay: 0.5 },
     },
   ]),
 });

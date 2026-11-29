@@ -4,16 +4,21 @@ import { parseScenario } from '../features/library/schema';
 import { EXAMPLES, QUIZZES, QUIZ_PACKS } from './index';
 import { questionsOf, scenarioAfterChoice } from '../features/quiz/quizModel';
 import { soloRush } from './scenarios/soloRush';
+import { realismIssues } from './realism';
 
 /** Contrôle de cohérence de tout le contenu pédagogique. */
+/**
+ * Moments où une crosse adverse peut toucher NOTRE palet : porté par un des nôtres,
+ * ou pendant une de nos passes / un de nos tirs (interception).
+ */
 function threatsWhileHomeCarries(s: Scenario): { t: number; ids: readonly string[] }[] {
   const tl = compileScenario(s);
   const out: { t: number; ids: readonly string[] }[] = [];
   const team = new Map(s.players.map((p) => [p.id, p.team]));
   for (let t = 0; t <= tl.duration; t += 0.04) {
     const f = tl.frameAt(t);
-    if (f.puck?.carrierId && team.get(f.puck.carrierId) === 'home' && f.threats.length)
-      out.push({ t, ids: f.threats });
+    const ids = f.threats.filter((id) => team.get(id) === 'away');
+    if (ids.length) out.push({ t: Math.round(t * 100) / 100, ids });
   }
   return out;
 }
@@ -78,4 +83,20 @@ describe('contenu', () => {
     expect(ffhg.scenarios.length).toBeGreaterThanOrEqual(4);
     for (const s of ffhg.scenarios) expect(s.surface).toBe('ice-third');
   });
+
+  it.each(EXAMPLES.map((s) => [s.title, s] as const))(
+    '%s : réaliste (pas de chevauchement, pas de but à travers le gardien)',
+    (_t, s) => {
+      expect(realismIssues(s)).toEqual([]);
+    },
+  );
+
+  it.each(QUIZZES.map((s) => [s.title, s] as const))(
+    '%s : toutes les suites du quiz sont réalistes',
+    (_t, s) => {
+      for (const q of questionsOf(s))
+        for (const o of q.decision.options)
+          expect(realismIssues(scenarioAfterChoice(q, o))).toEqual([]);
+    },
+  );
 });

@@ -9,6 +9,7 @@ import {
   type PlayTree,
 } from '@hockey-strat/engine';
 import { Board } from '../board/Board';
+import { autoView } from '../board/viewport';
 import { FrameLayer } from '../board/FrameLayer';
 import { MarkersLayer } from '../editor/overlays/DrawingLayer';
 import { GoalBurst } from '../playback/GoalBurst';
@@ -33,6 +34,16 @@ export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void })
   const node = currentNode(path);
   const nodeStart = timeline.stepStartTime(path.nodeFirstStep[path.nodeFirstStep.length - 1] ?? 0);
   const { state, playback } = usePlayback(timeline, { speed: 1 });
+  // Zoom automatique sur la zone où se joue toute l'action (tous chemins confondus).
+  const view = useMemo(() => {
+    const xs = [
+      ...tree.players.filter((p) => p.role !== 'goalie').map((p) => p.pos.x),
+      ...Object.values(tree.nodes).flatMap((n) =>
+        n.steps.flatMap((st) => Object.values(st.moves).flatMap((m) => m.path.map((pt) => pt.x))),
+      ),
+    ];
+    return autoView(timeline.surface, xs);
+  }, [tree, timeline.surface]);
 
   // Chaque nouveau nœud (nouveau choix ou recommencer) : on joue sa partie de l'action.
   useEffect(() => {
@@ -116,6 +127,7 @@ export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void })
 
         <Board
           surface={timeline.surface}
+          view={view}
           panWithOneFinger
           onTap={() => phase !== 'choosing' && playback.toggle()}
         >

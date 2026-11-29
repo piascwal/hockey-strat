@@ -208,9 +208,9 @@ export const counterAttack: PlayTree = {
           moves: {
             me: { path: [P(33, 23), P(38, 22)] },
             d2: { path: [P(31, 12)] },
-            d1: { path: [P(30, 21)] },
+            d1: { path: [P(28, 21)] },
           },
-          puck: { type: 'pass', to: 'me', delay: 0.6 },
+          puck: { type: 'pass', to: 'me', delay: 1.2 },
         },
       ],
       {
@@ -382,9 +382,13 @@ export const counterAttack: PlayTree = {
         },
         {
           title: 'Il fonce au but',
-          moves: { mate: { path: [P(47, 15.5)], style: 'small' }, me: { path: [P(40, 24)] } },
+          moves: { mate: { path: [P(47, 15.5)], style: 'small' }, me: { path: [P(35, 21.5)] } },
         },
-        { title: 'Il tire', puck: { type: 'shot', target: P(56.3, 15.7) } },
+        {
+          title: 'Il tire, le gardien est battu',
+          moves: { 'g-away': { path: [P(55.2, 14)] } },
+          puck: { type: 'shot', target: P(56.3, 15.75) },
+        },
       ],
       {
         ending: {

@@ -105,7 +105,10 @@ export const puckShare = scenario({
             garder: outcome('fs-g', [
               {
                 title: 'Tu gardes…',
-                moves: { me: { path: [P(12.6, 13)], style: 'carry' }, d1: { path: [P(13.4, 13)] } },
+                moves: {
+                  me: { path: [P(12.6, 13)], style: 'carry' },
+                  d1: { path: [P(13.8, 13.4)] },
+                },
               },
               { title: 'Il prend le palet', puck: { type: 'take', by: 'd1' } },
             ]),
@@ -116,7 +119,11 @@ export const puckShare = scenario({
       puck: { type: 'pass', to: 'mate' },
     },
     { title: 'Il fonce au but', moves: { mate: { path: [P(21, 7)], style: 'small' } } },
-    { title: 'Tir', puck: { type: 'shot', target: P(28, 10.6) } },
+    {
+      title: 'Tir',
+      moves: { 'g-away': { path: [P(26.7, 8.8)] } },
+      puck: { type: 'shot', target: P(28, 10.75), delay: 0.5 },
+    },
   ]),
 });
 
@@ -274,7 +281,11 @@ export const everyoneDefends = scenario({
               'Il n’y a pas de poste fixe : si tu restes devant, il est seul contre ton gardien.',
             outcome: outcome('fe-b', [
               { title: 'Il est seul…', moves: { a1: { path: [P(7, 11.5)], style: 'small' } } },
-              { title: 'But adverse', puck: { type: 'shot', target: P(1.9, 10.5) } },
+              {
+                title: 'But adverse',
+                moves: { 'g-home': { path: [P(3.4, 11.3)] } },
+                puck: { type: 'shot', target: P(1.9, 9.25), delay: 0.5 },
+              },
             ]),
           },
         ],

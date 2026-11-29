@@ -68,7 +68,11 @@ export const quizDefender = scenario({
       },
     },
     { title: 'Seul devant le but !', moves: { me: { path: [P(50.5, 17.5)], style: 'small' } } },
-    { title: 'Tir', puck: { type: 'shot', target: P(56.3, 14.2) } },
+    {
+      title: 'Tir',
+      moves: { 'g-away': { path: [P(55.3, 16.4)] } },
+      puck: { type: 'shot', target: P(56.3, 14.2), delay: 0.5 },
+    },
   ]),
 });
 
@@ -138,7 +142,11 @@ export const quizTwoOnOne = scenario({
       moves: { mate: { path: [P(46.5, 11)] } },
       puck: { type: 'pass', to: 'mate' },
     },
-    { title: 'But !', puck: { type: 'shot', target: P(56.3, 15.7) } },
+    {
+      title: 'But !',
+      moves: { 'g-away': { path: [P(55.3, 14)] } },
+      puck: { type: 'shot', target: P(56.3, 15.75), delay: 0.5 },
+    },
   ]),
 });
 
@@ -318,7 +326,7 @@ export const quizSupport = scenario({
     ally('mate', '7', P(30, 9)),
     me(P(28, 18)),
     opp('d1', '4', P(38, 10.5)),
-    opp('d2', '5', P(40, 17)),
+    opp('d2', '5', P(40, 14)),
     goalie('g-away', 'away', P(54.8, 15)),
   ],
   puck: { carrier: 'mate' },

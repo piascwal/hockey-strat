@@ -4,7 +4,7 @@ import { SCHEMA_VERSION, type Scenario } from '@hockey-strat/engine';
 /** Validation des données importées / relues (fichiers partagés, stockage local). */
 const vec = z.object({ x: z.number().finite(), y: z.number().finite() });
 const team = z.enum(['home', 'away']);
-const carry = z.enum(['carry', 'small', 'wide']);
+const carry = z.enum(['carry', 'small', 'wide', 'protect']);
 
 const move = z.object({
   path: z.array(vec),

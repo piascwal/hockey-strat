@@ -32,7 +32,11 @@ export interface PlayChoice {
   readonly next: string;
 }
 
-export type PlayResult = 'goal' | 'ok' | 'saved' | 'lost';
+/**
+ * - goal : on marque ; win : mission réussie sans but (ex. palet récupéré en défense)
+ * - ok : action correcte mais moins dangereuse ; saved : arrêt d'un gardien ; lost : palet perdu / but encaissé
+ */
+export type PlayResult = 'goal' | 'win' | 'ok' | 'saved' | 'lost';
 
 export interface PlayEnding {
   readonly result: PlayResult;
@@ -178,7 +182,7 @@ export function validatePlayTree(tree: PlayTree): string[] {
   return errors;
 }
 
-const RESULT_STARS: Record<PlayResult, number> = { goal: 3, ok: 2, saved: 2, lost: 1 };
+const RESULT_STARS: Record<PlayResult, number> = { goal: 3, win: 3, ok: 2, saved: 2, lost: 1 };
 
 /**
  * Étoiles (0 à 3) : selon la fin de l'action, moins une étoile si un choix était risqué.

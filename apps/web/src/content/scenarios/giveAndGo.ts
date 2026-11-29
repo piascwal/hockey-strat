@@ -39,7 +39,9 @@ export const giveAndGo = scenario({
     },
     {
       title: 'Tir !',
-      puck: { type: 'shot', target: P(56.3, 15.6) },
+      note: 'Le gardien est parti du mauvais côté : tire dans le côté ouvert.',
+      moves: { 'g-away': { path: [P(55.3, 14)] } },
+      puck: { type: 'shot', target: P(56.3, 15.75), delay: 0.5 },
     },
   ]),
 });

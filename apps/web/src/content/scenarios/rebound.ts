@@ -22,7 +22,7 @@ export const rebound = scenario({
       moves: {
         mate: { path: [P(46.5, 11)], style: 'small' },
         me: { path: [P(46, 20), P(50.5, 17.6)] },
-        d1: { path: [P(49, 18.5)] },
+        d1: { path: [P(48.5, 20.8)] },
       },
     },
     {
@@ -38,7 +38,8 @@ export const rebound = scenario({
     },
     {
       title: 'Et tu marques',
-      puck: { type: 'shot', target: P(56.3, 15.7) },
+      moves: { 'g-away': { path: [P(55.3, 14)] } },
+      puck: { type: 'shot', target: P(56.3, 15.75), delay: 0.4 },
     },
   ]),
 });

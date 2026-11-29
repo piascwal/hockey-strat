@@ -29,8 +29,9 @@ const STYLE_ICONS: Record<CarryStyle, IconName> = {
   small: 'wave-small',
   wide: 'wave-wide',
   carry: 'carry',
+  protect: 'shield',
 };
-const STYLE_ORDER: CarryStyle[] = ['small', 'wide', 'carry'];
+const STYLE_ORDER: CarryStyle[] = ['small', 'wide', 'carry', 'protect'];
 
 /** Plein écran du navigateur quand il est disponible (Android, ordinateur). */
 function setFullscreen(on: boolean) {

@@ -1,4 +1,13 @@
-import { add, fromAngle, rightOf, scale, type Vec2 } from '../math/vec';
+import {
+  add,
+  fromAngle,
+  lerp as lerpVec,
+  normalize,
+  rightOf,
+  scale,
+  sub,
+  type Vec2,
+} from '../math/vec';
 import { lerp as lerpNum } from './util';
 import { STICK } from '../model/defaults';
 import type { CarryStyle, Handedness, PlayerRole } from '../model/types';
@@ -18,6 +27,8 @@ export interface StickInput {
     /** Intensité 0..1 (montée/descente progressive). */
     readonly envelope: number;
   };
+  /** Protection du palet : le palet passe du côté opposé à l'adversaire (corps entre les deux). */
+  readonly protect?: { readonly from: Vec2; readonly weight: number };
 }
 
 /**
@@ -42,13 +53,21 @@ export function computeStick(input: StickInput): StickFrame {
   let lateral = side * STICK.restSide;
   let forward: number = STICK.bladeForward;
   const d = input.dribble;
-  if (d && d.style !== 'carry') {
+  if (d && (d.style === 'small' || d.style === 'wide')) {
     const cfg = d.style === 'small' ? STICK.small : STICK.wide;
     const osc = cfg.amplitude * Math.sin(2 * Math.PI * cfg.frequency * d.time);
     lateral = lerpNum(lateral, osc, d.envelope);
     if (d.style === 'wide') forward = lerpNum(forward, 1.1, d.envelope);
   }
-  const blade = add(add(input.pos, scale(f, forward)), scale(r, lateral));
+  let blade = add(add(input.pos, scale(f, forward)), scale(r, lateral));
+  const pr = input.protect;
+  if (pr && pr.weight > 0) {
+    const away = normalize(sub(input.pos, pr.from));
+    if (away.x !== 0 || away.y !== 0) {
+      const shielded = add(add(input.pos, scale(away, 0.95)), scale(f, 0.15));
+      blade = lerpVec(blade, shielded, pr.weight);
+    }
+  }
   return { hand, blade };
 }
 

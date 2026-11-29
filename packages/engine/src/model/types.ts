@@ -11,8 +11,10 @@ export type Handedness = 'left' | 'right';
  * - carry : palet poussé devant, sans dribble
  * - small : petits dribbles rapides gauche/droite
  * - wide  : grands dribbles amples
+ * - protect : protection du palet, le corps entre le palet et l'adversaire le plus proche
+ *   (s'applique pendant toute l'étape, même sans se déplacer)
  */
-export type CarryStyle = 'carry' | 'small' | 'wide';
+export type CarryStyle = 'carry' | 'small' | 'wide' | 'protect';
 
 export interface Player {
   readonly id: string;

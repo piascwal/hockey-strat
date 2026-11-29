@@ -8,7 +8,10 @@ export const PHYSICS = {
   skateSpeed: 4.2,
   backwardSpeed: 3,
   goalieSpeed: 2.5,
-  carrySpeed: { carry: 4, small: 3.2, wide: 2.8 } satisfies Record<CarryStyle, number>,
+  carrySpeed: { carry: 4, small: 3.2, wide: 2.8, protect: 2.6 } satisfies Record<
+    CarryStyle,
+    number
+  >,
   passSpeed: 10,
   shotSpeed: 15,
   looseSpeed: 7,
@@ -21,7 +24,9 @@ export const PHYSICS = {
   /** Décalage du « dribble » qui monte/descend en début/fin de mouvement. */
   dribbleRamp: 0.3,
   /** Délai de réaction du gardien automatique (s). */
-  goalieLag: 0.35,
+  goalieLag: 0.4,
+  /** Temps pour que le gardien rejoigne sa position au début d’une étape (s). */
+  goalieBlend: 0.5,
 } as const;
 
 export const STICK = {
@@ -62,4 +67,5 @@ export const CARRY_STYLE_LABELS: Record<CarryStyle, string> = {
   carry: 'Conduite simple',
   small: 'Petits dribbles',
   wide: 'Grands dribbles',
+  protect: 'Protéger le palet',
 };

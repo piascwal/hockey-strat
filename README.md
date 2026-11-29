@@ -29,10 +29,15 @@ l’enfant **touche son choix directement sur la glace** (passe, esquive, espace
 selon ce choix, avec les mêmes joueurs et les mêmes positions. Chaque choix est noté (bon / jouable mais risqué /
 mauvais) et expliqué. À la fin : étoiles, récapitulatif, « Revoir l’action », « Rejouer ce moment ».
 
+8 actions sont fournies (contre-attaque, 2 contre 1, course au palet dans le coin, sortie de zone, repli
+défensif, 1 contre 1 en défense, récupérer tout de suite, 2 contre 2 sur tiers de glace FFHG), de 3 à 5
+moments de choix.
+
 Côté code, c’est un **arbre de jeu** (`packages/engine/src/model/playTree.ts`) : chaque nœud est une suite
 d’étapes et ses choix mènent à d’autres nœuds ; un chemin redevient un scénario normal. Les tests vérifient
 automatiquement **tous les chemins** (cohérence, but ou perte de palet annoncés réellement à l’écran, aucune
-crosse adverse sur le palet quand on ne fait que de bons choix). Pour ajouter une action : un fichier dans
+crosse adverse sur le palet — ni porté, ni pendant une passe ou un tir — quand on ne fait que de bons choix,
+pas de joueurs qui se traversent, pas de but qui passe à travers le gardien). Pour ajouter une action : un fichier dans
 `apps/web/src/content/play/` puis l’ajouter à `PLAY_TREES`.
 
 ## Utilisation (au doigt)

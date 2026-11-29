@@ -16,6 +16,7 @@ import {
   type Vec2,
   type Drawing,
 } from '@hockey-strat/engine';
+import { releaseDelay } from './puckActions';
 
 /**
  * Traduction des gestes en opérations sur le scénario (logique pure, testable).
@@ -160,7 +161,11 @@ export function applyPuckDrop(
       return { scenario: setPuckAction(doc, step.id, null), message: 'Action du palet effacée' };
     if (startCarrier)
       return {
-        scenario: setPuckAction(doc, step.id, { type: 'pass', to: target }),
+        scenario: setPuckAction(doc, step.id, {
+          type: 'pass',
+          to: target,
+          delay: releaseDelay(timeline, stepIndex, startCarrier),
+        }),
         message: 'Passe !',
       };
     return {
@@ -171,7 +176,11 @@ export function applyPuckDrop(
   const goal = goalNear(surface, drop);
   if (goal && startCarrier) {
     return {
-      scenario: setPuckAction(doc, step.id, { type: 'shot', target: shotTargetIn(goal, drop) }),
+      scenario: setPuckAction(doc, step.id, {
+        type: 'shot',
+        target: shotTargetIn(goal, drop),
+        delay: releaseDelay(timeline, stepIndex, startCarrier),
+      }),
       message: 'Tir !',
     };
   }
