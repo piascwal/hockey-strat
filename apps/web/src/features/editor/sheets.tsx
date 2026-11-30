@@ -14,6 +14,7 @@ import {
   type Scenario,
 } from '@hockey-strat/engine';
 import { Sheet } from '../../shared/ui/Sheet';
+import { toast } from '../../shared/ui/Toast';
 import { Icon, resolveIcon, type IconName } from '../../shared/ui/Icon';
 
 function OptionIcon({ icon }: { icon?: string }) {
@@ -251,6 +252,41 @@ export function RenameSheet({ doc, onClose }: { doc: Scenario; onClose(): void }
       <div className="actions">
         <button className="btn primary" onClick={save}>
           OK
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Première sauvegarde : on donne un nom à la stratégie. */
+export function SaveSheet({ onClose }: { onClose(): void }) {
+  const { doc, save } = useEditor();
+  const isDefault = doc.title === 'Mon ardoise' || doc.title === 'Nouvelle stratégie';
+  const [title, setTitle] = useState(isDefault ? '' : doc.title);
+  const submit = () => {
+    if (!title.trim()) return;
+    save(title);
+    toast('Enregistré dans « Mes stratégies »');
+    onClose();
+  };
+  return (
+    <Sheet title="Enregistrer la stratégie" onClose={onClose}>
+      <label htmlFor="save-title">Nom</label>
+      <input
+        id="save-title"
+        type="text"
+        autoFocus
+        value={title}
+        placeholder="Ex. : Sortie de zone par la bande"
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && submit()}
+      />
+      <div className="actions">
+        <button className="btn" onClick={onClose}>
+          Annuler
+        </button>
+        <button className="btn primary" disabled={!title.trim()} onClick={submit}>
+          Enregistrer
         </button>
       </div>
     </Sheet>

@@ -27,6 +27,8 @@ export interface StickInput {
     /** Intensité 0..1 (montée/descente progressive). */
     readonly envelope: number;
   };
+  /** Crosse levée / en arrière : la palette n'est pas sur la glace devant le joueur. */
+  readonly raised?: boolean;
   /** Protection du palet : le palet passe du côté opposé à l'adversaire (corps entre les deux). */
   readonly protect?: { readonly from: Vec2; readonly weight: number };
 }
@@ -40,6 +42,11 @@ export function computeStick(input: StickInput): StickFrame {
   const r = rightOf(f);
   const side = input.hand === 'left' ? -1 : 1;
   const hand = add(add(input.pos, scale(f, 0.25)), scale(r, side * 0.2));
+
+  if (input.raised) {
+    // Crosse en arrière, au-dessus de l'épaule : rien devant le joueur.
+    return { hand, blade: add(add(input.pos, scale(f, -0.75)), scale(r, side * 0.45)) };
+  }
 
   if (input.role === 'goalie') {
     return { hand, blade: add(input.pos, scale(f, 0.65)) };

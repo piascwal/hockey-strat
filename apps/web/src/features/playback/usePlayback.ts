@@ -12,7 +12,7 @@ export interface PlaybackApi {
  */
 export function usePlayback(
   source: FrameSource,
-  opts: { speed?: number; stepByStep?: boolean } = {},
+  opts: { speed?: number; stepByStep?: boolean; loop?: boolean } = {},
 ): PlaybackApi {
   const playback = useMemo(
     () =>
@@ -21,6 +21,7 @@ export function usePlayback(
         stops: source.stops,
         speed: opts.speed,
         stepByStep: opts.stepByStep,
+        loop: opts.loop,
       }),
     // Instance unique pour la durée de vie du composant.
     // eslint-disable-next-line react-hooks/exhaustive-deps

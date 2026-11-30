@@ -10,6 +10,7 @@ export const breakout = playTree({
   description:
     'Tu récupères le palet dans ton coin avec un adversaire sur le dos. Sors de la zone avec le palet.',
   tags: ['protection du palet', 'passe', 'soutien'],
+  level: 2,
   surface: 'ice',
   players: [
     goalie('g-home', 'home', P(5.2, 15)),

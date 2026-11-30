@@ -9,6 +9,7 @@ export const forecheck = playTree({
   title: 'Récupérer tout de suite',
   description: 'Vous perdez le palet dans la zone adverse. Récupère-le avant qu’ils ressortent.',
   tags: ['défense', 'récupérer', 'pressing'],
+  level: 2,
   surface: 'ice',
   players: [
     me(P(46, 23)),

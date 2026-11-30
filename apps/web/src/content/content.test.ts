@@ -5,6 +5,7 @@ import { EXAMPLES, QUIZZES, QUIZ_PACKS } from './index';
 import { questionsOf, scenarioAfterChoice } from '../features/quiz/quizModel';
 import { soloRush } from './scenarios/soloRush';
 import { realismIssues } from './realism';
+import { PREMATCH_SCENARIOS } from './prematch';
 
 /** Contrôle de cohérence de tout le contenu pédagogique. */
 /**
@@ -97,6 +98,15 @@ describe('contenu', () => {
       for (const q of questionsOf(s))
         for (const o of q.decision.options)
           expect(realismIssues(scenarioAfterChoice(q, o))).toEqual([]);
+    },
+  );
+
+  it.each(PREMATCH_SCENARIOS.map((s) => [s.title, s] as const))(
+    'avant-match « %s » : cohérent et réaliste',
+    (_t, s) => {
+      expect(compileScenario(s).warnings).toEqual([]);
+      expect(realismIssues(s)).toEqual([]);
+      expect(threatsWhileHomeCarries(s)).toEqual([]);
     },
   );
 });

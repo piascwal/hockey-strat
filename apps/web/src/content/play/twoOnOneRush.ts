@@ -10,6 +10,7 @@ export const twoOnOneRush = playTree({
   description:
     'Vous attaquez à deux contre un défenseur. Attire-le, partage le palet et va au but.',
   tags: ['attaque', '2 contre 1', 'rebond'],
+  level: 2,
   surface: 'ice',
   players: [
     me(P(29, 20)),

@@ -27,6 +27,7 @@ export const counterAttack: PlayTree = {
   title: 'Contre-attaque depuis le gardien',
   description: 'Ton gardien relance, tu remontes la glace. À toi de choisir à chaque moment clé.',
   tags: ['attaque', 'passe', 'espace libre'],
+  level: 1,
   surface: 'ice',
   players: [
     goalie('g-home', 'home', P(5.2, 15)),

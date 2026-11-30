@@ -22,6 +22,17 @@ pas de hors-jeu, respect du gardien).
 Application **mobile d’abord** (portrait ou paysage : le terrain pivote), installable (PWA),
 données enregistrées sur l’appareil, partage par fichier.
 
+## Avant le match
+
+Une fiche à parcourir avant chaque match, par niveau, une consigne à la fois avec une animation en boucle
+(tiers de glace), puis un récapitulatif à cocher (« Prêt pour le match ! ») :
+
+- **Niveau 0 · Les bases** : je joue jusqu’à la sonnerie (je ne regarde pas le temps), crosse sur la glace,
+  l’envie de jouer et de gagner.
+- **Niveau 1 · Je regarde** : le palet, les adversaires, mes coéquipiers ; je trouve les espaces libres ; je
+  propose une solution ou je gêne l’adversaire.
+- **Niveau 2 · J’ose** : tenter, tirer, varier, ajuster.
+
 ## Jouer l’action
 
 Une action de jeu de bout en bout (ex. « Contre-attaque depuis le gardien ») : elle s’arrête aux moments clés,
@@ -29,9 +40,10 @@ l’enfant **touche son choix directement sur la glace** (passe, esquive, espace
 selon ce choix, avec les mêmes joueurs et les mêmes positions. Chaque choix est noté (bon / jouable mais risqué /
 mauvais) et expliqué. À la fin : étoiles, récapitulatif, « Revoir l’action », « Rejouer ce moment ».
 
-8 actions sont fournies (contre-attaque, 2 contre 1, course au palet dans le coin, sortie de zone, repli
-défensif, 1 contre 1 en défense, récupérer tout de suite, 2 contre 2 sur tiers de glace FFHG), de 3 à 5
-moments de choix.
+14 actions sont fournies, rangées par situation (sortir de sa zone, attaquer, défendre, format U9/U11) et
+par niveau (1 à 3) : coincé dans ton coin (jamais de passe devant ta cage ni au gardien), sortie de zone,
+engagement, échappée, contre-attaque, 2 contre 1, course au palet dans le coin, 3 contre 2, 1 contre 1 en
+défense, devant ma cage, seul contre deux, récupérer tout de suite, repli défensif, 2 contre 2 sur tiers de glace.
 
 Côté code, c’est un **arbre de jeu** (`packages/engine/src/model/playTree.ts`) : chaque nœud est une suite
 d’étapes et ses choix mènent à d’autres nœuds ; un chemin redevient un scénario normal. Les tests vérifient
@@ -61,8 +73,10 @@ orientation restent continus. La petite pause de fin d’étape n’existe que s
 | ▶                           | lecture complète ; ⏮ ⏭ étape par étape ; ☰ = pause automatique à chaque étape                                                 |
 | 🔍                          | zoom zone d’attaque / notre zone / toute la glace                                                                              |
 
-Les exemples intégrés ne sont jamais modifiés : dès qu’on y touche, une copie est créée dans
-« Mes stratégies » (sauvegarde automatique).
+L’ardoise en cours est conservée sur l’appareil (même après fermeture), mais **rien n’est ajouté à « Mes
+stratégies » sans toucher le bouton Enregistrer** (un nom est demandé la première fois). Ouvrir une autre
+stratégie ou une nouvelle ardoise avec des modifications non enregistrées affiche un avertissement.
+Les exemples intégrés ne sont jamais modifiés : les enregistrer crée une copie.
 
 ## Démarrer
 

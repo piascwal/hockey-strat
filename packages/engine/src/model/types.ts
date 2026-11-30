@@ -108,6 +108,8 @@ export interface Step {
   readonly moves: Readonly<Record<string, Move>>;
   readonly puck?: PuckAction;
   readonly decision?: Decision;
+  /** Joueurs qui ont la crosse levée / en arrière pendant l'étape (pas prêts à recevoir). */
+  readonly stickUp?: readonly string[];
 }
 
 export interface Drawing {

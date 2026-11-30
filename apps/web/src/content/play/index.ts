@@ -1,24 +1,54 @@
 import type { PlayTree } from '@hockey-strat/engine';
 import { backcheck } from './backcheck';
+import { breakaway } from './breakaway';
 import { breakout } from './breakout';
 import { cornerRace } from './cornerRace';
+import { cornerTrap } from './cornerTrap';
 import { counterAttack } from './counterAttack';
+import { defendTwoOnOne } from './defendTwoOnOne';
+import { faceoff } from './faceoff';
 import { ffhgTwoOnTwo } from './ffhgTwoOnTwo';
 import { forecheck } from './forecheck';
 import { oneOnOneDefense } from './oneOnOneDefense';
+import { slotDefense } from './slotDefense';
+import { threeOnTwo } from './threeOnTwo';
 import { twoOnOneRush } from './twoOnOneRush';
 
 export interface PlayGroup {
   id: string;
   title: string;
+  description: string;
   trees: PlayTree[];
 }
 
-/** Actions de jeu à choix (« Jouer l'action »), rangées par thème. */
+const byLevel = (trees: PlayTree[]) => [...trees].sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
+
+/** Actions de jeu à choix (« Jouer l'action »), par situation de jeu puis par niveau. */
 export const PLAY_GROUPS: PlayGroup[] = [
-  { id: 'attack', title: 'En attaque', trees: [counterAttack, twoOnOneRush, cornerRace, breakout] },
-  { id: 'defense', title: 'En défense', trees: [backcheck, oneOnOneDefense, forecheck] },
-  { id: 'ffhg', title: 'Tiers de glace (FFHG U9 / U11)', trees: [ffhgTwoOnTwo] },
+  {
+    id: 'exit',
+    title: 'Sortir de sa zone',
+    description: 'Dans ton coin, sous pression : jamais devant ta cage.',
+    trees: byLevel([cornerTrap, breakout]),
+  },
+  {
+    id: 'attack',
+    title: 'Attaquer',
+    description: 'Engagement, échappée, surnombre, jeu dans le coin adverse.',
+    trees: byLevel([faceoff, breakaway, counterAttack, twoOnOneRush, cornerRace, threeOnTwo]),
+  },
+  {
+    id: 'defense',
+    title: 'Défendre',
+    description: 'Revenir, se placer, couper les passes, récupérer.',
+    trees: byLevel([oneOnOneDefense, slotDefense, defendTwoOnOne, forecheck, backcheck]),
+  },
+  {
+    id: 'u9',
+    title: 'Format U9 / U11 (tiers de glace)',
+    description: 'Le format des matchs FFHG des plus jeunes.',
+    trees: byLevel([ffhgTwoOnTwo]),
+  },
 ];
 
 export const PLAY_TREES: PlayTree[] = PLAY_GROUPS.flatMap((g) => g.trees);

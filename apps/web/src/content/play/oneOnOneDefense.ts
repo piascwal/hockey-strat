@@ -10,6 +10,7 @@ export const oneOnOneDefense = playTree({
   description:
     'Un attaquant arrive vite avec le palet. Tu es le dernier défenseur avant ton gardien.',
   tags: ['défense', '1 contre 1'],
+  level: 1,
   surface: 'ice',
   players: [
     goalie('g-home', 'home', P(5.2, 15)),

@@ -672,6 +672,7 @@ export class ScenarioTimeline implements FrameSource {
       carrying,
       dribble: this.dribbleOf(p, loc, carrying),
       protect,
+      raised: !!loc.step?.step.stickUp?.includes(p.id),
     });
   }
 

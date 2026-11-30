@@ -10,6 +10,7 @@ export const cornerRace = playTree({
   description:
     'Le palet file dans le coin adverse. Arrive le premier, protège-le et trouve ton partenaire.',
   tags: ['attaque', 'palet libre', 'protection du palet'],
+  level: 2,
   surface: 'ice',
   players: [
     me(P(44, 22)),

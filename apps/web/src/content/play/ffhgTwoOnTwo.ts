@@ -12,6 +12,7 @@ export const ffhgTwoOnTwo = playTree({
   title: '2 contre 2 sur tiers de glace',
   description: 'Le format FFHG des U9 / U11. Garder, partager ou protéger : à toi de choisir.',
   tags: ['FFHG', 'tiers de glace', 'notre ami le palet'],
+  level: 1,
   surface: 'ice-third',
   players: [
     me(P(5, 14)),

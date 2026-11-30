@@ -4,6 +4,7 @@ import { EXAMPLES } from '../../content';
 import { Icon } from '../../shared/ui/Icon';
 import { toast } from '../../shared/ui/Toast';
 import { useEditor } from '../editor/store';
+import { confirmDiscard } from '../editor/guard';
 import { hasQuiz } from '../quiz/quizModel';
 import { exportScenario, importScenarioFile } from './io';
 import { repository } from './storage';
@@ -23,8 +24,10 @@ export function LibraryScreen({
   const refresh = () => setMine(repository.list());
 
   const open = (s: Scenario, play = false) => {
-    load(s, play ? { mode: 'play' } : undefined);
-    onOpen();
+    confirmDiscard(() => {
+      load(s, play ? { mode: 'play' } : undefined);
+      onOpen();
+    });
   };
 
   return (
@@ -50,7 +53,8 @@ export function LibraryScreen({
         <h2>Mes stratégies</h2>
         {mine.length === 0 && (
           <p className="empty">
-            Rien pour l’instant : chaque ardoise modifiée est enregistrée ici automatiquement.
+            Rien pour l’instant : dans l’ardoise, touche « Enregistrer » pour garder une stratégie
+            ici.
           </p>
         )}
         <div className="cards">

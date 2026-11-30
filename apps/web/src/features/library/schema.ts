@@ -38,6 +38,7 @@ const step: StepShape = z.lazy(() =>
     duration: z.number().positive().optional(),
     moves: z.record(z.string(), move),
     puck: puckAction.optional(),
+    stickUp: z.array(z.string()).optional(),
     decision: z
       .object({
         prompt: z.string(),

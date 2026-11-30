@@ -1,6 +1,7 @@
 import { EXAMPLES, SOURCES, TIPS } from '../../content';
 import { Icon } from '../../shared/ui/Icon';
 import { useEditor } from '../editor/store';
+import { confirmDiscard } from '../editor/guard';
 
 /** Repères pédagogiques pour l'enfant et le coach. */
 export function LearnScreen({ onBack, onOpen }: { onBack(): void; onOpen(): void }) {
@@ -35,8 +36,10 @@ export function LearnScreen({ onBack, onOpen }: { onBack(): void; onOpen(): void
                     <button
                       className="btn primary"
                       onClick={() => {
-                        load(ex, { mode: 'play' });
-                        onOpen();
+                        confirmDiscard(() => {
+                          load(ex, { mode: 'play' });
+                          onOpen();
+                        });
                       }}
                     >
                       <Icon name="play" size={18} /> Voir l’exemple

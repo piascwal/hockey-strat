@@ -9,10 +9,12 @@ import { repository } from '../features/library/storage';
 import { LearnScreen } from '../features/learn/LearnScreen';
 import { QuizScreen } from '../features/quiz/QuizScreen';
 import { PlayScreen } from '../features/play/PlayScreen';
+import { PrematchScreen } from '../features/prematch/PrematchScreen';
 import { SimScreen } from '../features/sim/SimScreen';
 import { Sheet } from '../shared/ui/Sheet';
 import { Icon, type IconName } from '../shared/ui/Icon';
 import { ToastHost, toast } from '../shared/ui/Toast';
+import { DiscardGuardHost, confirmDiscard } from '../features/editor/guard';
 
 type Route =
   | { name: 'board' }
@@ -20,7 +22,8 @@ type Route =
   | { name: 'quiz'; scenario?: Scenario }
   | { name: 'learn' }
   | { name: 'sim' }
-  | { name: 'play' };
+  | { name: 'play' }
+  | { name: 'prematch' };
 
 /** Navigation volontairement simple (pas de routeur) : quelques écrans plein écran. */
 export function App() {
@@ -47,7 +50,9 @@ export function App() {
       {route.name === 'learn' && <LearnScreen onBack={toBoard} onOpen={toBoard} />}
       {route.name === 'sim' && <SimScreen onBack={toBoard} />}
       {route.name === 'play' && <PlayScreen onBack={toBoard} />}
+      {route.name === 'prematch' && <PrematchScreen onBack={toBoard} />}
       {menuOpen && <MainMenu onClose={() => setMenuOpen(false)} go={(r) => setRoute(r)} />}
+      <DiscardGuardHost />
       <ToastHost />
     </>
   );
@@ -75,10 +80,13 @@ function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
     <Sheet title="Ardoise Hockey" onClose={onClose}>
       <div className="menu-list">
         {entry('new', 'Nouvelle ardoise', 'Joueurs déjà en place, prêts à bouger', () =>
-          load(createStarterScenario()),
+          confirmDiscard(() => load(createStarterScenario())),
         )}
         {entry('trophy', 'Jouer l’action', 'Une action de bout en bout : à toi de choisir', () =>
           go({ name: 'play' }),
+        )}
+        {entry('star', 'Avant le match', 'Les consignes à se répéter, niveau 0, 1 et 2', () =>
+          go({ name: 'prematch' }),
         )}
         {entry('library', 'Stratégies', 'Mes stratégies enregistrées et exemples', () =>
           go({ name: 'library' }),
@@ -95,7 +103,8 @@ function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
         {entry('import', 'Importer', 'Ouvrir un fichier de stratégie', async () => {
           const list = await importScenarioFile();
           list.forEach((s) => repository.save(s));
-          if (list[0]) load(list[0]);
+          const first = list[0];
+          if (first) confirmDiscard(() => load(first));
           toast(list.length ? `${list.length} stratégie(s) importée(s)` : 'Aucun fichier valide');
         })}
         {entry('sim', 'Simulation de match', 'Démo du moteur : match simulé en accéléré', () =>

@@ -19,11 +19,11 @@ import { buildMenu } from './menus';
 import { DrawingLayer, MarkersLayer } from './overlays/DrawingLayer';
 import { PathOverlay } from './overlays/PathOverlay';
 import { RadialMenu, type RadialItem } from './RadialMenu';
-import { DecisionSheet, RenameSheet, SettingsSheet, StepSheet } from './sheets';
+import { DecisionSheet, RenameSheet, SaveSheet, SettingsSheet, StepSheet } from './sheets';
 import { useEditor } from './store';
 import { useEditorGestures, type LongPressInfo } from './useEditorGestures';
 
-type SheetKind = 'step' | 'decision' | 'rename' | 'settings' | null;
+type SheetKind = 'step' | 'decision' | 'rename' | 'settings' | 'save' | null;
 
 const STYLE_ICONS: Record<CarryStyle, IconName> = {
   small: 'wave-small',
@@ -45,7 +45,8 @@ function setFullscreen(on: boolean) {
 }
 
 export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
-  const { doc, stepIndex, mode, tool, prefs, selection, past, future } = useEditor();
+  const { doc, stepIndex, mode, tool, prefs, selection, past, future, dirty, savedId } =
+    useEditor();
   const { setStep, setMode, setTool, setPrefs, undo, redo, apply } = useEditor.getState();
   const board = useRef<BoardHandle>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: RadialItem[] } | null>(null);
@@ -179,6 +180,21 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
               </button>
             </>
           )}
+          <button
+            className="icon-btn save-btn"
+            onClick={() => {
+              if (!savedId) setSheet('save');
+              else {
+                useEditor.getState().save();
+                toast('Enregistré');
+              }
+            }}
+            aria-label={dirty ? 'Enregistrer (modifications non enregistrées)' : 'Enregistrer'}
+            title={savedId ? 'Enregistrer' : 'Enregistrer dans Mes stratégies'}
+          >
+            <Icon name="save" />
+            {dirty && <span className="dirty-dot" />}
+          </button>
           <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Affichage">
             <Icon name="settings" />
           </button>
@@ -422,6 +438,7 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
         <DecisionSheet stepIndex={stepIndex} onClose={() => setSheet(null)} />
       )}
       {sheet === 'rename' && <RenameSheet doc={doc} onClose={() => setSheet(null)} />}
+      {sheet === 'save' && <SaveSheet onClose={() => setSheet(null)} />}
       {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
     </div>
   );

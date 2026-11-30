@@ -10,6 +10,7 @@ export const backcheck = playTree({
   description:
     'Ton équipe perd le palet en attaque. Reviens défendre, récupère le palet et relance.',
   tags: ['défense', 'repli', 'récupérer'],
+  level: 3,
   surface: 'ice',
   players: [
     goalie('g-home', 'home', P(5.2, 15)),

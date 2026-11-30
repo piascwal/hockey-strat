@@ -60,6 +60,8 @@ export interface PlayTree {
   readonly title: string;
   readonly description?: string;
   readonly tags?: readonly string[];
+  /** Difficulté : 1 = facile, 2 = moyen, 3 = difficile. */
+  readonly level?: 1 | 2 | 3;
   readonly surface: string;
   readonly players: readonly Player[];
   readonly puck: PuckStart;

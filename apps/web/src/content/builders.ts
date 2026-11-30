@@ -57,6 +57,7 @@ export interface StepSpec {
   moves?: Record<string, Move>;
   puck?: PuckAction;
   decision?: Decision;
+  stickUp?: string[];
 }
 
 export const steps = (prefix: string, specs: StepSpec[]): Step[] =>
@@ -68,6 +69,7 @@ export const steps = (prefix: string, specs: StepSpec[]): Step[] =>
     moves: s.moves ?? {},
     puck: s.puck,
     decision: s.decision,
+    stickUp: s.stickUp,
   }));
 
 export const scenario = (

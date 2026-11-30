@@ -21,6 +21,7 @@ export function PlayScreen({ onBack }: { onBack(): void }) {
         {PLAY_GROUPS.map((g) => (
           <section key={g.id}>
             <h2>{g.title}</h2>
+            <p className="pack-desc">{g.description}</p>
             <div className="cards">
               {g.trees.map((t) => (
                 <button key={t.id} className="card" onClick={() => setRunning(t)}>
@@ -29,6 +30,7 @@ export function PlayScreen({ onBack }: { onBack(): void }) {
                   </div>
                   {t.description && <div className="card-desc">{t.description}</div>}
                   <div className="tags">
+                    <span className={`tag level level-${t.level ?? 1}`}>Niveau {t.level ?? 1}</span>
                     <span className="tag">{allPlayPaths(t).length} fins possibles</span>
                   </div>
                 </button>
