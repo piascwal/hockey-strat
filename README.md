@@ -24,8 +24,9 @@ données enregistrées sur l’appareil, partage par fichier.
 
 ## Avant le match
 
-Une fiche à parcourir avant chaque match, par niveau, une consigne à la fois avec une animation en boucle
-(tiers de glace), puis un récapitulatif à cocher (« Prêt pour le match ! ») :
+Une fiche à lire très vite avant chaque match : un écran par niveau avec **juste les titres, en gros**.
+Toucher une consigne montre son animation en boucle (tiers de glace) avec une phrase, et « Plus
+d’explications » si besoin :
 
 - **Niveau 0 · Les bases** : je joue jusqu’à la sonnerie (je ne regarde pas le temps), crosse sur la glace,
   l’envie de jouer et de gagner.
@@ -38,7 +39,9 @@ Une fiche à parcourir avant chaque match, par niveau, une consigne à la fois a
 Une action de jeu de bout en bout (ex. « Contre-attaque depuis le gardien ») : elle s’arrête aux moments clés,
 l’enfant **touche son choix directement sur la glace** (passe, esquive, espace libre, tir…) et l’action continue
 selon ce choix, avec les mêmes joueurs et les mêmes positions. Chaque choix est noté (bon / jouable mais risqué /
-mauvais) et expliqué. À la fin : étoiles, récapitulatif, « Revoir l’action », « Rejouer ce moment ».
+mauvais) et expliqué. Au moment du choix, la vue **zoome sur l’action** et les bulles se placent sans
+rien recouvrir ; « Revoir » rejoue le moment qui mène au choix. À la fin : étoiles, récapitulatif, « Revoir
+l’action », « Rejouer ce moment ». On peut **enchaîner** toutes les actions (ou une catégorie) à la suite.
 
 14 actions sont fournies, rangées par situation (sortir de sa zone, attaquer, défendre, format U9/U11) et
 par niveau (1 à 3) : coincé dans ton coin (jamais de passe devant ta cage ni au gardien), sortie de zone,

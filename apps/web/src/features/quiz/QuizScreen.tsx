@@ -40,13 +40,21 @@ export function QuizScreen({ onBack, initial }: { onBack(): void; initial?: Scen
         <div className="title">Quiz</div>
       </div>
       <div className="page">
+        <button
+          className="btn primary pack-run"
+          style={{ marginTop: 8 }}
+          onClick={() => setRunning(packs.flatMap((p) => p.scenarios.flatMap(questionsOf)))}
+        >
+          <Icon name="play" /> Tout enchaîner (
+          {packs.flatMap((p) => p.scenarios.flatMap(questionsOf)).length} questions)
+        </button>
         {packs.map((pack) => {
           const questions = pack.scenarios.flatMap(questionsOf);
           return (
             <section key={pack.id}>
               <h2>{pack.title}</h2>
               <p className="pack-desc">{pack.description}</p>
-              <button className="btn primary pack-run" onClick={() => setRunning(questions)}>
+              <button className="btn pack-run" onClick={() => setRunning(questions)}>
                 <Icon name="play" /> Lancer la série ({questions.length} questions)
               </button>
               <div className="cards">

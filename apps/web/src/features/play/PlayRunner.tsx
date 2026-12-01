@@ -24,7 +24,22 @@ type Phase = 'playing' | 'choosing' | 'ended' | 'review';
  * « Jouer l'action » : l'action se déroule, s'arrête aux moments clés, l'enfant choisit
  * sur le terrain et l'action continue selon son choix, jusqu'au but… ou à la perte du palet.
  */
-export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void }) {
+export interface PlayQueue {
+  /** Position dans la série (0 = première) et nombre d'actions de la série. */
+  index: number;
+  total: number;
+  onNext(): void;
+}
+
+export function PlayRunner({
+  tree,
+  onExit,
+  queue,
+}: {
+  tree: PlayTree;
+  onExit(): void;
+  queue?: PlayQueue;
+}) {
   const [choiceIds, setChoiceIds] = useState<string[]>([]);
   const [phase, setPhase] = useState<Phase>('playing');
   const [round, setRound] = useState(0);
@@ -76,6 +91,12 @@ export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void })
     playback.seek(0);
     playback.play();
   };
+  /** Revoir le moment qui mène au choix (si on a regardé ailleurs). */
+  const replayMoment = () => {
+    setPhase('playing');
+    playback.seek(nodeStart);
+    playback.play();
+  };
 
   const frame = timeline.frameAt(state.time);
   const stepIdx = frame.stepIndex;
@@ -89,13 +110,45 @@ export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void })
   const ending = node.ending;
   const stars = playStars(path);
 
+  // Au moment du choix, on cadre l'action (joueurs proches + directions des choix) pour bien voir.
+  const focus = useMemo(() => {
+    if (phase !== 'choosing' || !node.choices) return null;
+    const near = Object.values(frame.players)
+      .map((p) => p.pos)
+      .filter((p) => Math.hypot(p.x - from.x, p.y - from.y) < 13);
+    const towards = node.choices.map((c) => {
+      const dx = c.at.x - from.x;
+      const dy = c.at.y - from.y;
+      const l = Math.hypot(dx, dy) || 1;
+      const k = Math.min(1, 9 / l);
+      return { x: from.x + dx * k, y: from.y + dy * k };
+    });
+    const pts = [from, ...near, ...towards];
+    const pad = 4;
+    let x0 = Math.min(...pts.map((p) => p.x)) - pad;
+    let x1 = Math.max(...pts.map((p) => p.x)) + pad;
+    let y0 = Math.min(...pts.map((p) => p.y)) - pad;
+    let y1 = Math.max(...pts.map((p) => p.y)) + pad;
+    // Taille minimale : on garde un peu de contexte autour.
+    const minW = 20;
+    const minH = 14;
+    if (x1 - x0 < minW) [x0, x1] = [(x0 + x1) / 2 - minW / 2, (x0 + x1) / 2 + minW / 2];
+    if (y1 - y0 < minH) [y0, y1] = [(y0 + y1) / 2 - minH / 2, (y0 + y1) / 2 + minH / 2];
+    return { x0, x1, y0, y1 };
+    // Le cadrage se calcule une fois par moment de choix.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, node]);
+
   return (
     <div className="screen">
       <div className="topbar">
         <button className="icon-btn" onClick={onExit} aria-label="Retour">
           <Icon name="back" />
         </button>
-        <div className="title">{tree.title}</div>
+        <div className="title">
+          {queue ? `${queue.index + 1}/${queue.total} · ` : ''}
+          {tree.title}
+        </div>
         <div className="play-trail" aria-label="Tes choix">
           {path.choices.map((c, i) => (
             <span key={i} style={{ background: GRADE_COLORS[c.grade] }} />
@@ -105,9 +158,15 @@ export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void })
 
       <div className="board-wrap">
         {phase === 'choosing' ? (
-          <div className="caption prompt">
-            <div className="cap-title">{node.prompt}</div>
-            <div className="cap-hint">Touche ton choix sur la glace</div>
+          <div className="caption prompt with-replay">
+            <div>
+              <div className="cap-title">{node.prompt}</div>
+              <div className="cap-hint">Touche ton choix sur la glace</div>
+            </div>
+            <button className="replay-btn" onClick={replayMoment} aria-label="Revoir le moment">
+              <Icon name="undo" size={20} />
+              <span>Revoir</span>
+            </button>
           </div>
         ) : ledBy && phase !== 'ended' ? (
           <div className="caption graded" style={{ borderColor: GRADE_COLORS[ledBy.grade] }}>
@@ -128,18 +187,14 @@ export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void })
         <Board
           surface={timeline.surface}
           view={view}
+          focus={focus}
           panWithOneFinger
           onTap={() => phase !== 'choosing' && playback.toggle()}
         >
           <MarkersLayer markers={path.scenario.markers} />
           <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
           {phase === 'choosing' && node.choices && (
-            <ChoiceLayer
-              choices={node.choices}
-              from={from}
-              surface={timeline.surface}
-              onChoose={choose}
-            />
+            <ChoiceLayer choices={node.choices} from={from} frame={frame} onChoose={choose} />
           )}
         </Board>
         <GoalBurst events={timeline.events} time={state.time} />
@@ -171,9 +226,17 @@ export function PlayRunner({ tree, onExit }: { tree: PlayTree; onExit(): void })
                 <Icon name="undo" size={18} /> Rejouer ce moment
               </button>
             )}
-            <button className="btn primary" onClick={restart}>
+            <button
+              className={`btn ${queue && queue.index + 1 < queue.total ? '' : 'primary'}`}
+              onClick={restart}
+            >
               <Icon name="turn" size={18} /> Rejouer
             </button>
+            {queue && queue.index + 1 < queue.total && (
+              <button className="btn primary" onClick={queue.onNext}>
+                Action suivante ({queue.index + 2}/{queue.total}) <Icon name="next" size={18} />
+              </button>
+            )}
           </div>
         </div>
       )}

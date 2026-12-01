@@ -11,8 +11,10 @@ export interface PrematchRule {
   icon: IconName;
   /** Phrase courte, à dire à l'enfant. */
   title: string;
-  /** Pourquoi / comment, en une ou deux phrases. */
+  /** Une phrase courte, montrée avec l'animation. */
   detail: string;
+  /** Explications supplémentaires (pour le coach ou si l'enfant veut en savoir plus). */
+  more?: string;
   scenario: Scenario;
 }
 
@@ -328,24 +330,24 @@ export const PREMATCH: PrematchLevel[] = [
         id: 'buzzer',
         icon: 'bell',
         title: 'Je joue jusqu’à la sonnerie',
-        detail:
-          'Je ne regarde pas le temps qui reste : c’est la sonnerie qui me dit quand changer.',
+        detail: 'C’est la sonnerie qui dit quand changer.',
+        more: 'Je ne regarde pas le temps qui reste : je joue à fond jusqu’à la sonnerie, puis on change tous en même temps.',
         scenario: buzzer,
       },
       {
         id: 'stick',
         icon: 'stick',
         title: 'Crosse sur la glace',
-        detail:
-          'Pas de crosse en l’air ni derrière moi : crosse posée, je suis prêt à recevoir et à défendre.',
+        detail: 'Crosse posée : je suis prêt.',
+        more: 'Une crosse en l’air ou derrière moi laisse passer le palet. Posée sur la glace, je peux recevoir une passe et défendre.',
         scenario: stickDown,
       },
       {
         id: 'want',
         icon: 'trophy',
-        title: 'J’ai envie de jouer et de gagner',
-        detail:
-          'Je veux le palet : je fonce sur les palets libres, je ne le laisse pas à l’adversaire.',
+        title: 'J’ai envie de gagner',
+        detail: 'Je fonce sur le palet.',
+        more: 'Je veux le palet : sur un palet libre, j’y vais le premier ; je ne le laisse pas à l’adversaire.',
         scenario: wantIt,
       },
     ],
@@ -358,31 +360,33 @@ export const PREMATCH: PrematchLevel[] = [
       {
         id: 'eyes',
         icon: 'eye',
-        title: 'Je regarde le palet, les adversaires, mes coéquipiers',
-        detail:
-          'Tête haute : je sais où sont le palet, les adversaires et mes partenaires avant de choisir.',
+        title: 'Je regarde : palet, adversaires, coéquipiers',
+        detail: 'Tête haute avant de choisir.',
+        more: 'Je sais où sont le palet, les adversaires et mes partenaires avant de dribbler, passer ou tirer.',
         scenario: eyesUp,
       },
       {
         id: 'space',
         icon: 'free-space',
         title: 'Je trouve les espaces libres',
-        detail:
-          'Sans le palet, je vais là où il n’y a personne : pas caché derrière un adversaire.',
+        detail: 'Je vais là où il n’y a personne.',
+        more: 'Sans le palet, je ne reste pas caché derrière un adversaire : je me déplace pour qu’on puisse me faire la passe.',
         scenario: freeSpace,
       },
       {
         id: 'support',
         icon: 'pass',
         title: 'Je propose une solution',
-        detail: 'Quand mon partenaire est pressé, je me montre près de lui, crosse sur la glace.',
+        detail: 'Je me montre, crosse sur la glace.',
+        more: 'Quand mon partenaire est pressé, je me place près de lui, en biais, pour qu’il puisse me passer le palet.',
         scenario: support,
       },
       {
         id: 'pressure',
         icon: 'steal',
         title: 'Ou je gêne l’adversaire',
-        detail: 'Quand l’adversaire a le palet, je le gêne : crosse dans la ligne de passe.',
+        detail: 'Crosse dans la ligne de passe.',
+        more: 'Quand l’adversaire a le palet, je le gêne : je ne le laisse pas jouer tranquille.',
         scenario: pressure,
       },
     ],
@@ -396,31 +400,32 @@ export const PREMATCH: PrematchLevel[] = [
         id: 'dare',
         icon: 'deke',
         title: 'J’ose tenter',
-        detail:
-          'Même face à un plus grand ou un plus fort : je tente un dribble, une passe, un tir. Rester sans rien faire ne marche jamais.',
+        detail: 'Je tente, même face à plus fort.',
+        more: 'Rester sans rien faire ne marche jamais : je tente un dribble, une passe ou un tir.',
         scenario: dare,
       },
       {
         id: 'shoot',
         icon: 'shot',
         title: 'J’ose tirer',
-        detail: 'Près du but, je tente le tir : on ne marque pas si on ne tire pas.',
+        detail: 'Près du but, je tire.',
+        more: 'On ne marque pas si on ne tire pas.',
         scenario: shoot,
       },
       {
         id: 'vary',
         icon: 'turn',
         title: 'Je varie',
-        detail:
-          'Pas toujours la même chose : une fois je dribble, une fois je passe, une fois je tire.',
+        detail: 'Pas toujours la même chose.',
+        more: 'Une fois je dribble, une fois je passe, une fois je tire : l’adversaire ne sait pas ce que je vais faire.',
         scenario: vary,
       },
       {
         id: 'adjust',
         icon: 'undo',
         title: 'J’ajuste',
-        detail:
-          'Ça n’a pas marché ? Je réfléchis et j’essaie autrement : un autre côté, un autre geste.',
+        detail: 'Ça rate ? J’essaie autrement.',
+        more: 'Je réfléchis à ce qui n’a pas marché et je change : un autre côté, un autre geste.',
         scenario: adjust,
       },
     ],

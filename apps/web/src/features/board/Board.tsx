@@ -25,6 +25,7 @@ import {
   zoomView,
   type ViewBox,
   type ViewPreset,
+  type WorldRect,
 } from './viewport';
 import { capturePointer } from '../../shared/pointer';
 
@@ -47,6 +48,11 @@ interface BoardProps {
   onTap?(): void;
   /** Déplacer la vue avec un seul doigt quand on est zoomé (hors édition). */
   panWithOneFinger?: boolean;
+  /**
+   * Zone du terrain (coordonnées monde) à cadrer automatiquement, avec une transition douce.
+   * null = retour à la vue complète.
+   */
+  focus?: WorldRect | null;
 }
 
 const MAX_ZOOM = 6;
@@ -63,7 +69,7 @@ interface Pinch {
  * pivotée en portrait, avec zoom à deux doigts / molette et déplacement.
  */
 export const Board = forwardRef<BoardHandle, BoardProps>(function Board(
-  { surface, view = 'full', children, onTap, panWithOneFinger, ...handlers },
+  { surface, view = 'full', children, onTap, panWithOneFinger, focus, ...handlers },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -80,6 +86,65 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(
 
   const current = zoom ?? base;
   const ppm = size.width > 0 ? Math.min(size.width / current.w, size.height / current.h) : 10;
+
+  // Cadrage automatique (ex. au moment d'un choix) : transition douce vers la zone demandée.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const focusKey = focus ? `${focus.x0}|${focus.x1}|${focus.y0}|${focus.y1}` : '';
+  useEffect(() => {
+    if (!size.width || !size.height) return;
+    const from = zoomRef.current ?? base;
+    let target: ViewBox = base;
+    if (focus) {
+      const vb = parseViewBox(viewBoxFor(surface, focus, portrait));
+      const aspect = size.width / size.height;
+      let w = Math.max(vb.w, vb.h * aspect, base.w / MAX_ZOOM);
+      let h = w / aspect;
+      if (h < vb.h) {
+        h = vb.h;
+        w = h * aspect;
+      }
+      const cx = vb.x + vb.w / 2;
+      const cy = vb.y + vb.h / 2;
+      // On reste dans le terrain quand c'est possible.
+      const fit = (c: number, len: number, b0: number, bLen: number) =>
+        len >= bLen ? b0 + bLen / 2 : Math.min(b0 + bLen - len / 2, Math.max(b0 + len / 2, c));
+      const x = fit(cx, w, base.x, base.w) - w / 2;
+      const y = fit(cy, h, base.y, base.h) - h / 2;
+      target = w >= base.w && h >= base.h ? base : { x, y, w, h };
+    }
+    const start = performance.now();
+    const duration = 450;
+    let raf = 0;
+    const step = (now: number) => {
+      const u = Math.min(1, (now - start) / duration);
+      const e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2;
+      const lerp = (a: number, b: number) => a + (b - a) * e;
+      const v = {
+        x: lerp(from.x, target.x),
+        y: lerp(from.y, target.y),
+        w: lerp(from.w, target.w),
+        h: lerp(from.h, target.h),
+      };
+      setZoom(u >= 1 && target === base ? null : v);
+      if (u < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // Le cadrage ne dépend que de la zone demandée (et de la taille de l'écran).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, size.width, size.height, baseViewBox]);
+
+  // Zone réellement visible (avec les bandes autour, mode « meet ») : sert à placer les bulles.
+  const visible: ViewBox =
+    size.width > 0
+      ? {
+          x: current.x + current.w / 2 - size.width / ppm / 2,
+          y: current.y + current.h / 2 - size.height / ppm / 2,
+          w: size.width / ppm,
+          h: size.height / ppm,
+        }
+      : current;
   // Un pion doit faire au moins ~24 px de diamètre pour rester lisible et attrapable.
   const tokenScale = Math.min(1.2, Math.max(1, 24 / (1.36 * ppm)));
 
@@ -220,14 +285,16 @@ export const Board = forwardRef<BoardHandle, BoardProps>(function Board(
         onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <BoardContext.Provider value={{ portrait, tokenScale, pxPerMeter: ppm }}>
+        <BoardContext.Provider
+          value={{ portrait, tokenScale, pxPerMeter: ppm, visible, surfaceLength: surface.length }}
+        >
           <g ref={worldRef} transform={worldTransform(surface, portrait)}>
             <RinkLayer surface={surface} />
             {children}
           </g>
         </BoardContext.Provider>
       </svg>
-      {zoom && (
+      {zoom && !focus && (
         <button
           className="zoom-reset"
           onClick={() => setZoom(null)}
