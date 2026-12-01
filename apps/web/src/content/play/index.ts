@@ -1,5 +1,6 @@
 import type { PlayTree } from '@hockey-strat/engine';
 import { backcheck } from './backcheck';
+import { boardsEscape } from './boardsEscape';
 import { breakaway } from './breakaway';
 import { breakout } from './breakout';
 import { cornerRace } from './cornerRace';
@@ -7,7 +8,9 @@ import { cornerTrap } from './cornerTrap';
 import { counterAttack } from './counterAttack';
 import { defendTwoOnOne } from './defendTwoOnOne';
 import { faceoff } from './faceoff';
+import { ffhgRules } from './ffhgRules';
 import { ffhgTwoOnTwo } from './ffhgTwoOnTwo';
+import { ffhgVerbs } from './ffhgVerbs';
 import { forecheck } from './forecheck';
 import { oneOnOneDefense } from './oneOnOneDefense';
 import { slotDefense } from './slotDefense';
@@ -27,9 +30,10 @@ const byLevel = (trees: PlayTree[]) => [...trees].sort((a, b) => (a.level ?? 1) 
 export const PLAY_GROUPS: PlayGroup[] = [
   {
     id: 'exit',
-    title: 'Sortir de sa zone',
-    description: 'Dans ton coin, sous pression : jamais devant ta cage.',
-    trees: byLevel([cornerTrap, breakout]),
+    title: 'Sous pression',
+    description:
+      'Coincé dans ton coin ou contre la bande : protège le palet, jamais devant ta cage.',
+    trees: byLevel([cornerTrap, boardsEscape, breakout]),
   },
   {
     id: 'attack',
@@ -45,9 +49,9 @@ export const PLAY_GROUPS: PlayGroup[] = [
   },
   {
     id: 'u9',
-    title: 'Format U9 / U11 (tiers de glace)',
-    description: 'Le format des matchs FFHG des plus jeunes.',
-    trees: byLevel([ffhgTwoOnTwo]),
+    title: 'Format U9 / U11 (tiers de glace, FFHG)',
+    description: 'Les 4 verbes du palet, les règles et le jeu à deux, sur tiers de glace.',
+    trees: byLevel([ffhgVerbs, ffhgRules, ffhgTwoOnTwo]),
   },
 ];
 

@@ -1256,3 +1256,40 @@ select {
   opacity: 0.85;
   padding: 4px 0;
 }
+
+.menu-list button.main {
+  padding: 14px 12px;
+  font-size: 19px;
+  font-weight: 900;
+}
+.menu-list button.main .emo {
+  width: 40px;
+  color: var(--accent);
+}
+.menu-more {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.menu-more-title {
+  width: 100%;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.menu-more button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}

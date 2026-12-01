@@ -4,14 +4,12 @@ import {
   duplicateStep,
   listSurfaces,
   removeStep,
-  renameScenario,
   setDecision,
   setSurface,
   updateStep,
   createId,
   type Decision,
   type DecisionOption,
-  type Scenario,
 } from '@hockey-strat/engine';
 import { Sheet } from '../../shared/ui/Sheet';
 import { toast } from '../../shared/ui/Toast';
@@ -233,44 +231,21 @@ export function DecisionSheet({ stepIndex, onClose }: { stepIndex: number; onClo
   );
 }
 
-export function RenameSheet({ doc, onClose }: { doc: Scenario; onClose(): void }) {
-  const apply = useEditor((s) => s.apply);
-  const [title, setTitle] = useState(doc.title);
-  const save = () => {
-    if (title.trim() && title.trim() !== doc.title) apply((s) => renameScenario(s, title.trim()));
-    onClose();
-  };
-  return (
-    <Sheet title="Nom de la stratégie" onClose={save}>
-      <input
-        type="text"
-        autoFocus
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && save()}
-      />
-      <div className="actions">
-        <button className="btn primary" onClick={save}>
-          OK
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
 /** Première sauvegarde : on donne un nom à la stratégie. */
 export function SaveSheet({ onClose }: { onClose(): void }) {
-  const { doc, save } = useEditor();
-  const isDefault = doc.title === 'Mon ardoise' || doc.title === 'Nouvelle stratégie';
+  const { doc, save, savedId } = useEditor();
+  const isDefault = !savedId && (doc.title === 'Mon ardoise' || doc.title === 'Nouvelle stratégie');
   const [title, setTitle] = useState(isDefault ? '' : doc.title);
-  const submit = () => {
+  const submit = (asCopy = false) => {
     if (!title.trim()) return;
-    save(title);
-    toast('Enregistré dans « Mes stratégies »');
+    save(title, asCopy);
+    toast(
+      asCopy ? 'Copie enregistrée dans « Mes stratégies »' : 'Enregistré dans « Mes stratégies »',
+    );
     onClose();
   };
   return (
-    <Sheet title="Enregistrer la stratégie" onClose={onClose}>
+    <Sheet title={savedId ? 'Enregistrer' : 'Enregistrer la stratégie'} onClose={onClose}>
       <label htmlFor="save-title">Nom</label>
       <input
         id="save-title"
@@ -285,7 +260,12 @@ export function SaveSheet({ onClose }: { onClose(): void }) {
         <button className="btn" onClick={onClose}>
           Annuler
         </button>
-        <button className="btn primary" disabled={!title.trim()} onClick={submit}>
+        {savedId && (
+          <button className="btn" disabled={!title.trim()} onClick={() => submit(true)}>
+            Copie
+          </button>
+        )}
+        <button className="btn primary" disabled={!title.trim()} onClick={() => submit()}>
           Enregistrer
         </button>
       </div>

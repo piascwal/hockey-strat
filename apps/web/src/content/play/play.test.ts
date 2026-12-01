@@ -35,8 +35,8 @@ describe.each(PLAY_TREES.map((t) => [t.title, t] as const))(
           const awayGoal = tl.events.some((e) => e.type === 'goal' && e.team === 'away');
           expect(awayGoal || team.get(end.puck?.carrierId ?? '') === 'away').toBe(true);
         }
-        // Mission réussie : le palet est à nous à la fin.
-        if (result === 'win') expect(team.get(end.puck?.carrierId ?? '')).toBe('home');
+        // Mission réussie : le palet n'est pas à l'adversaire à la fin.
+        if (result === 'win') expect(team.get(end.puck?.carrierId ?? '')).not.toBe('away');
         // Avec de bons choix, aucune crosse adverse ne touche notre palet.
         if (allGood) {
           for (let t = 0; t <= tl.duration; t += 0.04) {

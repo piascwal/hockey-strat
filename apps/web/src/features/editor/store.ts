@@ -55,8 +55,8 @@ interface EditorState {
   apply(fn: (s: Scenario) => Scenario): void;
   /** Ouvre une ardoise (remplace l'ardoise en cours : vérifier `dirty` avant, cf. confirmDiscard). */
   load(doc: Scenario, opts?: { stepIndex?: number; mode?: Mode }): void;
-  /** Enregistre dans « Mes stratégies » (une première fois avec un nom, ensuite on écrase). */
-  save(title?: string): Scenario;
+  /** Enregistre dans « Mes stratégies » (une première fois avec un nom, ensuite on écrase ; ou en copie). */
+  save(title?: string, asCopy?: boolean): Scenario;
   undo(): void;
   redo(): void;
   setStep(i: number): void;
@@ -129,11 +129,11 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
   },
 
-  save(title) {
+  save(title, asCopy) {
     const { doc, savedId } = get();
     const name = title?.trim() || doc.title;
-    // Exemple intégré ou ardoise jamais enregistrée : nouvelle stratégie avec son propre id.
-    const needsNewId = !savedId || isBuiltinScenario(doc.id);
+    // Exemple intégré, ardoise jamais enregistrée ou copie : nouvelle stratégie avec son propre id.
+    const needsNewId = asCopy || !savedId || isBuiltinScenario(doc.id);
     const base = needsNewId ? { ...cloneScenario(doc), id: createId('sc') } : doc;
     const saved: Scenario = { ...base, title: name, updatedAt: Date.now() };
     repository.save(saved);

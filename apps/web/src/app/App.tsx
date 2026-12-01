@@ -60,56 +60,93 @@ export function App() {
 
 function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
   const { doc, load } = useEditor.getState();
-  const entry = (icon: IconName, label: string, hint: string, action: () => void) => (
+  const [sharing, setSharing] = useState(false);
+  const entry = (icon: IconName, label: string, hint: string, action: () => void, big = false) => (
     <button
+      className={big ? 'main' : undefined}
       onClick={() => {
         onClose();
         action();
       }}
     >
       <span className="emo">
-        <Icon name={icon} />
+        <Icon name={icon} size={big ? 30 : 22} />
       </span>
       <span>
         {label}
-        <small>{hint}</small>
+        {hint && <small>{hint}</small>}
       </span>
     </button>
   );
+
+  if (sharing) {
+    return (
+      <Sheet title="Partager ou importer" onClose={onClose}>
+        <div className="menu-list">
+          {entry('share', 'Partager cette stratégie', 'Fichier à envoyer à un autre appareil', () =>
+            exportScenario(doc),
+          )}
+          {entry('import', 'Importer une stratégie', 'Ouvrir un fichier reçu', async () => {
+            const list = await importScenarioFile();
+            list.forEach((s) => repository.save(s));
+            const first = list[0];
+            if (first) confirmDiscard(() => load(first));
+            toast(list.length ? `${list.length} stratégie(s) importée(s)` : 'Aucun fichier valide');
+          })}
+        </div>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet title="Ardoise Hockey" onClose={onClose}>
       <div className="menu-list">
-        {entry('new', 'Nouvelle ardoise', 'Joueurs déjà en place, prêts à bouger', () =>
-          confirmDiscard(() => load(createStarterScenario())),
+        {entry(
+          'new',
+          'Nouvelle ardoise',
+          'Joueurs en place, prêts à bouger',
+          () => confirmDiscard(() => load(createStarterScenario())),
+          true,
         )}
-        {entry('trophy', 'Jouer l’action', 'Une action de bout en bout : à toi de choisir', () =>
-          go({ name: 'play' }),
+        {entry(
+          'trophy',
+          'Jouer l’action',
+          'À toi de choisir, de bout en bout',
+          () => go({ name: 'play' }),
+          true,
         )}
-        {entry('star', 'Avant le match', 'Les consignes à se répéter, niveau 0, 1 et 2', () =>
-          go({ name: 'prematch' }),
+        {entry(
+          'star',
+          'Avant le match',
+          'Les consignes, niveaux 0, 1 et 2',
+          () => go({ name: 'prematch' }),
+          true,
         )}
-        {entry('library', 'Stratégies', 'Mes stratégies enregistrées et exemples', () =>
+        {entry('library', 'Mes stratégies', 'Enregistrées et exemples', () =>
           go({ name: 'library' }),
         )}
-        {entry('quiz', 'Quiz', 'Qu’est-ce que tu fais dans cette situation ?', () =>
-          go({ name: 'quiz' }),
-        )}
-        {entry('tips', 'Conseils du coach', 'Les principes clés pour les 8-10 ans', () =>
-          go({ name: 'learn' }),
-        )}
-        {entry('share', 'Partager cette stratégie', 'Fichier à envoyer à un autre appareil', () =>
-          exportScenario(doc),
-        )}
-        {entry('import', 'Importer', 'Ouvrir un fichier de stratégie', async () => {
-          const list = await importScenarioFile();
-          list.forEach((s) => repository.save(s));
-          const first = list[0];
-          if (first) confirmDiscard(() => load(first));
-          toast(list.length ? `${list.length} stratégie(s) importée(s)` : 'Aucun fichier valide');
-        })}
-        {entry('sim', 'Simulation de match', 'Démo du moteur : match simulé en accéléré', () =>
-          go({ name: 'sim' }),
-        )}
+      </div>
+      <div className="menu-more">
+        <span className="menu-more-title">Plus</span>
+        <button
+          onClick={() => {
+            onClose();
+            go({ name: 'learn' });
+          }}
+        >
+          <Icon name="tips" size={18} /> Conseils du coach
+        </button>
+        <button onClick={() => setSharing(true)}>
+          <Icon name="share" size={18} /> Partager / importer
+        </button>
+        <button
+          onClick={() => {
+            onClose();
+            go({ name: 'sim' });
+          }}
+        >
+          <Icon name="sim" size={18} /> Simulation (démo)
+        </button>
       </div>
     </Sheet>
   );

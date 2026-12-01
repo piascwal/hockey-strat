@@ -43,10 +43,14 @@ mauvais) et expliqué. Au moment du choix, la vue **zoome sur l’action** et le
 rien recouvrir ; « Revoir » rejoue le moment qui mène au choix. À la fin : étoiles, récapitulatif, « Revoir
 l’action », « Rejouer ce moment ». On peut **enchaîner** toutes les actions (ou une catégorie) à la suite.
 
-14 actions sont fournies, rangées par situation (sortir de sa zone, attaquer, défendre, format U9/U11) et
-par niveau (1 à 3) : coincé dans ton coin (jamais de passe devant ta cage ni au gardien), sortie de zone,
+17 actions sont fournies, rangées par situation (sous pression, attaquer, défendre, format U9/U11 FFHG)
+et par niveau (1 à 3) — elles reprennent aussi tout le contenu des anciens quiz : coincé dans ton coin (jamais de passe devant ta cage ni au gardien), sortie de zone,
 engagement, échappée, contre-attaque, 2 contre 1, course au palet dans le coin, 3 contre 2, 1 contre 1 en
-défense, devant ma cage, seul contre deux, récupérer tout de suite, repli défensif, 2 contre 2 sur tiers de glace.
+défense, devant ma cage, seul contre deux, récupérer tout de suite, repli défensif, coincé contre la bande,
+les 4 verbes du palet (FFHG), les règles du tiers de glace (FFHG), 2 contre 2 sur tiers de glace.
+
+Le menu met en avant les trois usages principaux : **l’ardoise**, **Jouer l’action** et **Avant le match**
+(le reste — conseils, partage/import, simulation — est regroupé dans « Plus »).
 
 Côté code, c’est un **arbre de jeu** (`packages/engine/src/model/playTree.ts`) : chaque nœud est une suite
 d’étapes et ses choix mènent à d’autres nœuds ; un chemin redevient un scénario normal. Les tests vérifient
