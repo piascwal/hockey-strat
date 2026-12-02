@@ -60,6 +60,7 @@ export class Rink3D {
   private camLook = new THREE.Vector3();
   private snapped = false;
   private yaw = 0;
+  private angle = 0;
   private lastTime = 0;
   private hfov = CAMERA_BEHIND.hfov;
   private iceTexture: THREE.CanvasTexture;
@@ -192,25 +193,38 @@ export class Rink3D {
         dy /= k;
       }
     }
-    // Regard tourné (gauche / droite / derrière) : on pivote autour du joueur, en douceur.
-    this.yaw += (input.yaw - this.yaw) * (dt ? 1 - Math.exp(-dt * 6) : 1);
-    if (Math.abs(this.yaw) > 1e-4) {
-      const cs = Math.cos(this.yaw);
-      const sn = Math.sin(this.yaw);
-      [dx, dy] = [dx * cs - dy * sn, dx * sn + dy * cs];
-    }
-    const c = input.camera;
-    const pos = new THREE.Vector3(base.x - dx * c.back, c.height, base.y - dy * c.back);
-    const look = new THREE.Vector3(base.x + dx * c.ahead, 0, base.y + dy * c.ahead);
-    if (!this.snapped || dt === 0) {
-      this.camPos.copy(pos);
-      this.camLook.copy(look);
+    // La direction de la caméra tourne en douceur autour du joueur (jamais à travers lui),
+    // puis on ajoute le regard tourné au doigt.
+    const target = Math.atan2(dy, dx);
+    const jump = !this.snapped || dt === 0;
+    if (jump) {
+      this.angle = target;
+      this.yaw = input.yaw;
       this.snapped = true;
     } else {
-      // En pivotant, la caméra suit de près (sinon elle couperait à travers le joueur).
-      const turning = Math.abs(input.yaw - this.yaw) > 0.02;
-      this.camPos.lerp(pos, turning ? 1 : 1 - Math.exp(-dt * 5));
-      this.camLook.lerp(look, turning ? 1 : 1 - Math.exp(-dt * 3.5));
+      let diff = target - this.angle;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      this.angle += diff * (1 - Math.exp(-dt * 3));
+      this.yaw += (input.yaw - this.yaw) * (1 - Math.exp(-dt * 12));
+    }
+    const a = this.angle + this.yaw;
+    dx = Math.cos(a);
+    dy = Math.sin(a);
+    const c = input.camera;
+    // Un peu au-dessus de l'épaule droite : le joueur ne cache pas le palet.
+    const side = c.back > 1 ? 0.8 : 0;
+    const rx = -dy * side;
+    const ry = dx * side;
+    const pos = new THREE.Vector3(base.x - dx * c.back + rx, c.height, base.y - dy * c.back + ry);
+    const look = new THREE.Vector3(base.x + dx * c.ahead + rx, 0, base.y + dy * c.ahead + ry);
+    if (jump) {
+      this.camPos.copy(pos);
+      this.camLook.copy(look);
+    } else {
+      // Hauteur, recul (changement de caméra) : transition douce.
+      const k = 1 - Math.exp(-dt * 8);
+      this.camPos.lerp(pos, k);
+      this.camLook.lerp(look, k);
     }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);

@@ -15,13 +15,17 @@ import { usePlayback } from '../playback/usePlayback';
 import { Icon, resolveIcon } from '../../shared/ui/Icon';
 import { GRADE_COLORS, GRADE_LABELS } from '../play/grades';
 import { FOCUS_COLOR, TEAM_COLORS } from '../board/colors';
+import { Board } from '../board/Board';
+import { FrameLayer } from '../board/FrameLayer';
+import { autoView } from '../board/viewport';
 import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D } from './scene';
 import { TWO_ON_ONE_EXTRAS, extrasAt, puckPos, type ExtraFrame } from './crowd';
 import './play3d.css';
 
 /**
  * PROTOTYPE « vue joueur » : la même action que « Jouer l'action » (même arbre, même moteur),
- * mais vue en 3D, derrière le joueur. L'enfant trace son choix sur la glace (ou touche une bulle).
+ * mais vue en 3D, derrière le joueur. L'enfant choisit en touchant une bulle ; il glisse le doigt
+ * (ou la souris) pour regarder autour, et peut ouvrir la vue de dessus à tout moment.
  * Tout le prototype tient dans ce dossier : le supprimer suffit à revenir en arrière.
  */
 
@@ -34,9 +38,9 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
   const [phase, setPhase] = useState<Phase>('intro');
   const [round, setRound] = useState(0);
   const [eyes, setEyes] = useState(false);
-  const [trace, setTrace] = useState<Vec2[]>([]);
-  /** Regard tourné avant de choisir (radians, + = droite). Revient devant après chaque choix. */
+  /** Regard tourné au doigt (radians, + = droite). Revient devant après chaque choix. */
   const [yaw, setYaw] = useState(0);
+  const [topView, setTopView] = useState(false);
 
   const path = useMemo(() => walkTree(TREE, choiceIds), [choiceIds]);
   const timeline = useMemo(() => compileScenario(path.scenario), [path]);
@@ -86,10 +90,18 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
     y: 15,
   };
   const choices = phase === 'choosing' ? (node.choices ?? []) : [];
-  const lookTo = me && choices.length ? frameChoices(me.pos, goal, choices) : goal;
+  // Caméra : vers les options au moment du choix ; vers le palet quand quelqu'un d'autre l'a
+  // (passe, tir, partenaire) pour qu'on voie où il va ; sinon vers le but attaqué.
+  const puck = frame.puck;
+  const followPuck =
+    me &&
+    puck &&
+    puck.carrierId !== 'me' &&
+    Math.hypot(puck.pos.x - me.pos.x, puck.pos.y - me.pos.y) > 1.5;
+  const lookTo =
+    me && choices.length ? frameChoices(me.pos, goal, choices) : followPuck ? puck.pos : goal;
 
   const choose = (c: PlayChoice) => {
-    setTrace([]);
     setYaw(0);
     setChoiceIds((ids) => [...ids, c.id]);
   };
@@ -125,14 +137,6 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
             <span key={i} style={{ background: GRADE_COLORS[c.grade] }} />
           ))}
         </div>
-        <button
-          className={`icon-btn ${eyes ? 'active' : ''}`}
-          onClick={() => setEyes((v) => !v)}
-          aria-label={eyes ? 'Caméra derrière moi' : 'Dans mes yeux'}
-          title={eyes ? 'Caméra derrière moi' : 'Dans mes yeux'}
-        >
-          <Icon name="eye" />
-        </button>
       </div>
 
       <div className="board-wrap">
@@ -144,11 +148,10 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
           lookTo={lookTo}
           eyes={eyes}
           yaw={yaw}
-          trace={trace}
           choices={choices}
           me={me?.pos}
           resetKey={round}
-          onTrace={setTrace}
+          onYaw={setYaw}
           onChoose={choose}
           onTap={() => (phase === 'playing' || phase === 'review') && playback.toggle()}
         />
@@ -160,14 +163,48 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
           surfaceSize={timeline.surface}
           lookTo={lookTo}
           yaw={yaw}
+          onOpen={() => {
+            playback.pause();
+            setTopView(true);
+          }}
         />
 
-        {phase === 'choosing' && <LookBar yaw={yaw} onYaw={setYaw} />}
+        {Math.abs(yaw) > 0.2 && (
+          <button className="p3d-front" onClick={() => setYaw(0)}>
+            <Icon name="arrow-up" size={16} /> Regarder devant
+          </button>
+        )}
+
+        <div className="p3d-cam" role="group" aria-label="Caméra">
+          <button className={eyes ? '' : 'on'} onClick={() => setEyes(false)}>
+            <Icon name="me" size={18} />
+            <span>Derrière moi</span>
+          </button>
+          <button className={eyes ? 'on' : ''} onClick={() => setEyes(true)}>
+            <Icon name="eye" size={18} />
+            <span>Dans mes yeux</span>
+          </button>
+        </div>
+
+        {topView && (
+          <TopView
+            frame={frame}
+            extras={extras}
+            roster={timeline.roster}
+            surface={timeline.surface}
+            lookTo={lookTo}
+            yaw={yaw}
+            onClose={() => {
+              setTopView(false);
+              if (phase === 'playing' || phase === 'review') playback.play();
+            }}
+          />
+        )}
 
         {phase === 'choosing' ? (
           <div className="caption prompt">
             <div className="cap-title">{node.prompt}</div>
-            <div className="cap-hint">Trace ton geste sur la glace, ou touche une bulle</div>
+            <div className="cap-hint">Touche ton choix · glisse le doigt pour regarder autour</div>
           </div>
         ) : ledBy && phase !== 'ended' && phase !== 'intro' ? (
           <div className="caption graded" style={{ borderColor: GRADE_COLORS[ledBy.grade] }}>
@@ -195,9 +232,10 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
                 t’occupe que de ceux qui comptent.
               </p>
               <p>
-                Quand l’action s’arrête, <b>trace avec ton doigt</b> où tu passes le palet ou où tu
-                patines.
+                Glisse le doigt pour <b>regarder autour de toi</b>. Touche la petite carte pour voir
+                la situation d’en haut.
               </p>
+              <p>Quand l’action s’arrête, touche ton choix.</p>
               <button className="btn primary" onClick={start}>
                 <Icon name="play" size={18} /> C’est parti
               </button>
@@ -252,11 +290,10 @@ interface StageProps {
   lookTo: Vec2;
   eyes: boolean;
   yaw: number;
-  trace: readonly Vec2[];
   choices: readonly PlayChoice[];
   me?: Vec2;
   resetKey: number;
-  onTrace(t: Vec2[]): void;
+  onYaw(y: number): void;
   onChoose(c: PlayChoice): void;
   onTap(): void;
 }
@@ -273,7 +310,8 @@ function Stage(props: StageProps) {
   const sizeRef = useRef({ w: 1, h: 1 });
   const propsRef = useRef(props);
   propsRef.current = props;
-  const drawing = useRef<Vec2[] | null>(null);
+  /** Glisser pour tourner la caméra ; un toucher bref = pause / lecture. */
+  const drag = useRef<{ x: number; yaw: number; moved: boolean } | null>(null);
 
   // Création de la scène et boucle de rendu (la caméra glisse en continu).
   useEffect(() => {
@@ -297,7 +335,7 @@ function Stage(props: StageProps) {
           extras: p.extras,
           lookTo: p.lookTo,
           camera: p.eyes ? CAMERA_EYES : p.choices.length ? CAMERA_CHOOSE : CAMERA_BEHIND,
-          trace: p.trace,
+          trace: [],
           hints,
           yaw: p.yaw,
         },
@@ -320,40 +358,26 @@ function Stage(props: StageProps) {
 
   useEffect(() => rinkRef.current?.snap(), [props.resetKey]);
 
-  const toIce = (e: React.PointerEvent): Vec2 | null => {
-    const rink = rinkRef.current;
-    if (!rink) return null;
-    const r = canvasRef.current!.getBoundingClientRect();
-    return rink.pickIce(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
-  };
-
   const onDown = (e: React.PointerEvent) => {
-    if (!props.choices.length || !props.me) return;
     (e.target as Element).setPointerCapture(e.pointerId);
-    drawing.current = [props.me];
-    const p = toIce(e);
-    if (p) drawing.current.push(p);
-    props.onTrace([...drawing.current]);
+    drag.current = { x: e.clientX, yaw: props.yaw, moved: false };
   };
   const onMove = (e: React.PointerEvent) => {
-    if (!drawing.current) return;
-    const p = toIce(e);
-    if (!p) return;
-    const last = drawing.current[drawing.current.length - 1]!;
-    if (Math.hypot(p.x - last.x, p.y - last.y) < 0.25) return;
-    drawing.current.push(p);
-    props.onTrace([...drawing.current]);
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    if (Math.abs(dx) > 6) d.moved = true;
+    if (!d.moved) return;
+    // Toute la largeur de l'écran = un demi-tour. Glisser vers la droite = regarder à gauche
+    // (on « tire » la glace, comme dans les jeux).
+    const w = sizeRef.current.w || 1;
+    const y = d.yaw - (dx / w) * Math.PI;
+    props.onYaw(Math.max(-LOOK_MAX, Math.min(LOOK_MAX, y)));
   };
   const onUp = () => {
-    const pts = drawing.current;
-    drawing.current = null;
-    if (!pts) {
-      props.onTap();
-      return;
-    }
-    const picked = pickChoice(pts, props.choices);
-    if (picked) props.onChoose(picked);
-    else props.onTrace([]);
+    const d = drag.current;
+    drag.current = null;
+    if (d && !d.moved) props.onTap();
   };
 
   return (
@@ -364,8 +388,7 @@ function Stage(props: StageProps) {
         onPointerMove={onMove}
         onPointerUp={onUp}
         onPointerCancel={() => {
-          drawing.current = null;
-          props.onTrace([]);
+          drag.current = null;
         }}
       />
       {props.roster
@@ -417,8 +440,8 @@ function placeBubbles(
     const l = Math.hypot(dx, dy) || 1;
     const k = Math.min(l, BUBBLE_REACH);
     const s = rink.project({ x: me.x + (dx / l) * k, y: me.y + (dy / l) * k }, 0.4, size.w, size.h);
-    // Une option hors de l'écran (on regarde ailleurs) : sa bulle est cachée.
-    const off = !s || s.x < -20 || s.x > size.w + 20 || s.y < 40 || s.y > size.h + 20;
+    // Option sur le côté : sa bulle reste au bord de l'écran. Derrière soi : cachée.
+    const off = !s;
     return { x: s?.x ?? 0, y: s?.y ?? 0, off };
   });
   // Écarte les bulles trop proches à l'écran (et du joueur, qu'on doit continuer à voir).
@@ -528,78 +551,8 @@ function frameChoices(me: Vec2, goal: Vec2, choices: readonly PlayChoice[]): Vec
   return { x: me.x + (sx / l) * 10, y: me.y + (sy / l) * 10 };
 }
 
-/** Le choix dont la direction ressemble le plus au geste (et assez long pour être voulu). */
-export function pickChoice(trace: readonly Vec2[], choices: readonly PlayChoice[]) {
-  const a = trace[0];
-  const b = trace[trace.length - 1];
-  if (!a || !b) return null;
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  if (Math.hypot(dx, dy) < 1.2) return null;
-  const angle = Math.atan2(dy, dx);
-  let best: PlayChoice | null = null;
-  let bestDiff = Infinity;
-  for (const c of choices) {
-    const ca = Math.atan2(c.at.y - a.y, c.at.x - a.x);
-    let diff = Math.abs(ca - angle);
-    if (diff > Math.PI) diff = Math.PI * 2 - diff;
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = c;
-    }
-  }
-  return bestDiff < (55 * Math.PI) / 180 ? best : null;
-}
-
-/* ---------------------------------------------------------------- regarder autour */
-
-const LOOK_STEP = Math.PI / 3;
+/** Regard maximum de chaque côté : jusqu'à voir derrière soi. */
 const LOOK_MAX = (5 * Math.PI) / 6;
-
-/**
- * Avant de choisir, l'enfant peut tourner la tête : à gauche, à droite, jusqu'à regarder
- * derrière (le coup d'œil par-dessus l'épaule), puis revenir devant.
- */
-function LookBar({ yaw, onYaw }: { yaw: number; onYaw(y: number): void }) {
-  const turn = (d: number) => onYaw(Math.max(-LOOK_MAX, Math.min(LOOK_MAX, yaw + d * LOOK_STEP)));
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') turn(-1);
-      if (e.key === 'ArrowRight') turn(1);
-      if (e.key === 'ArrowUp') onYaw(0);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-  return (
-    <div className="p3d-look" aria-label="Regarder autour">
-      <button
-        onClick={() => turn(-1)}
-        disabled={yaw <= -LOOK_MAX + 1e-6}
-        aria-label="Regarder à gauche"
-      >
-        <Icon name="arrow-left" size={22} />
-        <span>Gauche</span>
-      </button>
-      <button
-        className={yaw === 0 ? 'on' : ''}
-        onClick={() => onYaw(0)}
-        aria-label="Regarder devant"
-      >
-        <Icon name="eye" size={20} />
-        <span>Devant</span>
-      </button>
-      <button
-        onClick={() => turn(1)}
-        disabled={yaw >= LOOK_MAX - 1e-6}
-        aria-label="Regarder à droite"
-      >
-        <span>Droite</span>
-        <Icon name="arrow-right" size={22} />
-      </button>
-    </div>
-  );
-}
 
 /* ---------------------------------------------------------------- mini-carte */
 
@@ -611,6 +564,7 @@ function MiniMap({
   surfaceSize,
   lookTo,
   yaw,
+  onOpen,
 }: {
   frame: Frame;
   extras: readonly ExtraFrame[];
@@ -618,6 +572,7 @@ function MiniMap({
   surfaceSize: { length: number; width: number; cornerRadius: number };
   lookTo: Vec2;
   yaw: number;
+  onOpen(): void;
 }) {
   const W = 150;
   const s = W / surfaceSize.length;
@@ -642,34 +597,121 @@ function MiniMap({
     ...extras.map((e) => ({ id: e.id, pos: e.pos, team: e.team })),
   ];
   return (
-    <svg className="p3d-minimap" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
-      <rect
-        x={0.5}
-        y={0.5}
-        width={W - 1}
-        height={H - 1}
-        rx={surfaceSize.cornerRadius * s}
-        fill="rgba(247,251,255,0.9)"
-        stroke="#3b4a5c"
-      />
-      <line x1={W / 2} y1={0} x2={W / 2} y2={H} stroke="#d4343c" strokeWidth={1.2} />
-      <line x1={22.5 * s} y1={0} x2={22.5 * s} y2={H} stroke="#2a62c9" strokeWidth={1.2} />
-      <line x1={W - 22.5 * s} y1={0} x2={W - 22.5 * s} y2={H} stroke="#2a62c9" strokeWidth={1.2} />
-      {cone && <polygon points={cone} fill="rgba(255,197,49,0.25)" />}
-      {dots.map((d) => (
-        <circle
-          key={d.id}
-          cx={d.pos.x * s}
-          cy={d.pos.y * s}
-          r={d.id === 'me' ? 3.6 : 2.6}
-          fill={d.id === 'me' ? FOCUS_COLOR : TEAM_COLORS[d.team].fill}
-          stroke={d.id === 'me' ? '#10233d' : 'white'}
-          strokeWidth={0.8}
+    <button className="p3d-minimap" onClick={onOpen} aria-label="Voir d’en haut">
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden>
+        <rect
+          x={0.5}
+          y={0.5}
+          width={W - 1}
+          height={H - 1}
+          rx={surfaceSize.cornerRadius * s}
+          fill="rgba(247,251,255,0.9)"
+          stroke="#3b4a5c"
         />
-      ))}
-      {frame.puck && (
-        <circle cx={frame.puck.pos.x * s} cy={frame.puck.pos.y * s} r={1.6} fill="#000" />
-      )}
-    </svg>
+        <line x1={W / 2} y1={0} x2={W / 2} y2={H} stroke="#d4343c" strokeWidth={1.2} />
+        <line x1={22.5 * s} y1={0} x2={22.5 * s} y2={H} stroke="#2a62c9" strokeWidth={1.2} />
+        <line
+          x1={W - 22.5 * s}
+          y1={0}
+          x2={W - 22.5 * s}
+          y2={H}
+          stroke="#2a62c9"
+          strokeWidth={1.2}
+        />
+        {cone && <polygon points={cone} fill="rgba(255,197,49,0.25)" />}
+        {dots.map((d) => (
+          <circle
+            key={d.id}
+            cx={d.pos.x * s}
+            cy={d.pos.y * s}
+            r={d.id === 'me' ? 3.6 : 2.6}
+            fill={d.id === 'me' ? FOCUS_COLOR : TEAM_COLORS[d.team].fill}
+            stroke={d.id === 'me' ? '#10233d' : 'white'}
+            strokeWidth={0.8}
+          />
+        ))}
+        {frame.puck && (
+          <circle cx={frame.puck.pos.x * s} cy={frame.puck.pos.y * s} r={1.6} fill="#000" />
+        )}
+      </svg>
+      <span className="p3d-minimap-zoom">
+        <Icon name="zoom" size={14} />
+      </span>
+    </button>
+  );
+}
+
+/* ---------------------------------------------------------------- vue de dessus */
+
+/**
+ * La même situation, vue d'en haut, comme dans « Jouer l'action » : pour expliquer à l'enfant
+ * « d'ici tu vois ça, mais d'en haut, voilà la situation ». Zoom à deux doigts, fermer pour choisir.
+ */
+function TopView({
+  frame,
+  extras,
+  roster,
+  surface,
+  lookTo,
+  yaw,
+  onClose,
+}: {
+  frame: Frame;
+  extras: readonly ExtraFrame[];
+  roster: StageProps['roster'];
+  surface: StageProps['surface'];
+  lookTo: Vec2;
+  yaw: number;
+  onClose(): void;
+}) {
+  const me = frame.players.me;
+  const xs = [...Object.values(frame.players), ...extras].map((p) => p.pos.x);
+  const view = autoView(surface, xs);
+  const cone = (() => {
+    if (!me) return '';
+    const a = Math.atan2(lookTo.y - me.pos.y, lookTo.x - me.pos.x) + yaw;
+    const half = (41 * Math.PI) / 180;
+    const r = 16;
+    const p = (d: number) => `${me.pos.x + Math.cos(a + d) * r},${me.pos.y + Math.sin(a + d) * r}`;
+    return `${me.pos.x},${me.pos.y} ${p(-half)} ${p(half)}`;
+  })();
+  return (
+    <div className="p3d-top">
+      <div className="p3d-top-head">
+        <span>Vu d’en haut</span>
+        <button className="btn primary" onClick={onClose}>
+          <Icon name="close" size={18} /> Revenir sur la glace
+        </button>
+      </div>
+      <div className="p3d-top-board">
+        <Board surface={surface} view={view} panWithOneFinger>
+          {cone && <polygon points={cone} fill="rgba(255,197,49,0.28)" pointerEvents="none" />}
+          {extras.map((e) => (
+            <g key={e.id} pointerEvents="none" opacity={0.85}>
+              <circle
+                cx={e.pos.x}
+                cy={e.pos.y}
+                r={0.75}
+                fill={TEAM_COLORS[e.team].fill}
+                stroke="white"
+                strokeWidth={0.12}
+              />
+              <text
+                x={e.pos.x}
+                y={e.pos.y + 0.32}
+                fontSize={0.85}
+                fontWeight={800}
+                textAnchor="middle"
+                fill="white"
+              >
+                {e.label}
+              </text>
+            </g>
+          ))}
+          <FrameLayer roster={roster} frame={frame} reach="opponents" />
+        </Board>
+      </div>
+      <div className="p3d-top-hint">Le cône jaune, c’est ce que tu vois sur la glace.</div>
+    </div>
   );
 }
