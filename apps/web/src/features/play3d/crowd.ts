@@ -144,3 +144,31 @@ export function extrasAt(
 export function puckPos(frame: Frame): Vec2 {
   return frame.puck?.pos ?? Object.values(frame.players)[0]?.pos ?? { x: 30, y: 15 };
 }
+
+/** Figurants par action (les autres actions n'ont que leurs joueurs). */
+export const EXTRAS_BY_TREE: Readonly<Record<string, readonly Extra[]>> = {
+  'play-2c1': TWO_ON_ONE_EXTRAS,
+};
+
+/**
+ * Fabrique « temps → figurants » pour une action : ils suivent le palet de l'action complète,
+ * donc rejouable à l'identique. Durée de référence fixe pour qu'ils ne « sautent » pas quand
+ * l'action s'allonge après un choix.
+ */
+export function crowdFor(
+  extras: readonly Extra[] | undefined,
+  frameAt: (t: number) => Frame,
+): (t: number) => ExtraFrame[] {
+  if (!extras?.length) return () => [];
+  const cache = new Map<number, Vec2>();
+  const puckAt = (t: number) => {
+    const key = Math.round(t * 20);
+    let p = cache.get(key);
+    if (!p) {
+      p = puckPos(frameAt(key / 20));
+      cache.set(key, p);
+    }
+    return p;
+  };
+  return (t: number) => extrasAt(extras, t, 9, puckAt);
+}

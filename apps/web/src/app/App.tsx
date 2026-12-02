@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { useState } from 'react';
 import type { Scenario } from '@hockey-strat/engine';
 import { EditorScreen } from '../features/editor/EditorScreen';
 import { useEditor } from '../features/editor/store';
@@ -15,9 +15,7 @@ import { Sheet } from '../shared/ui/Sheet';
 import { Icon, type IconName } from '../shared/ui/Icon';
 import { ToastHost, toast } from '../shared/ui/Toast';
 import { DiscardGuardHost, confirmDiscard } from '../features/editor/guard';
-
-// Prototype « vue joueur » en 3D : chargé à la demande (three.js n'alourdit pas le reste de l'app).
-const Play3DScreen = lazy(() => import('../features/play3d/Play3DScreen'));
+import { saveViewMode } from '../features/play3d/viewMode';
 
 type Route =
   | { name: 'board' }
@@ -26,16 +24,16 @@ type Route =
   | { name: 'learn' }
   | { name: 'sim' }
   | { name: 'play' }
-  | { name: 'prematch' }
-  | { name: 'play3d' };
+  | { name: 'prematch' };
 
 /** Navigation volontairement simple (pas de routeur) : quelques écrans plein écran. */
 export function App() {
-  const [route, setRoute] = useState<Route>(() =>
-    location.hash === '#vue-3d' || import.meta.env.VITE_START_3D === '1'
-      ? { name: 'play3d' }
-      : { name: 'board' },
-  );
+  const [route, setRoute] = useState<Route>(() => {
+    // Ancien lien de l'essai 3D : on ouvre « Jouer l'action » en vue 3D.
+    if (location.hash !== '#vue-3d') return { name: 'board' };
+    saveViewMode('behind');
+    return { name: 'play' };
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const toBoard = () => setRoute({ name: 'board' });
 
@@ -59,11 +57,6 @@ export function App() {
       {route.name === 'sim' && <SimScreen onBack={toBoard} />}
       {route.name === 'play' && <PlayScreen onBack={toBoard} />}
       {route.name === 'prematch' && <PrematchScreen onBack={toBoard} />}
-      {route.name === 'play3d' && (
-        <Suspense fallback={<div className="screen" />}>
-          <Play3DScreen onBack={toBoard} />
-        </Suspense>
-      )}
       {menuOpen && <MainMenu onClose={() => setMenuOpen(false)} go={(r) => setRoute(r)} />}
       <DiscardGuardHost />
       <ToastHost />
@@ -159,14 +152,6 @@ function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
           }}
         >
           <Icon name="sim" size={18} /> Simulation (démo)
-        </button>
-        <button
-          onClick={() => {
-            onClose();
-            go({ name: 'play3d' });
-          }}
-        >
-          <Icon name="eye" size={18} /> Vue joueur 3D (essai)
         </button>
       </div>
     </Sheet>

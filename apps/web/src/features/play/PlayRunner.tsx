@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   compileScenario,
   currentNode,
@@ -17,6 +17,11 @@ import { usePlayback } from '../playback/usePlayback';
 import { Icon } from '../../shared/ui/Icon';
 import { ChoiceLayer } from './ChoiceLayer';
 import { GRADE_COLORS, GRADE_LABELS } from './grades';
+import { EXTRAS_BY_TREE, crowdFor } from '../play3d/crowd';
+import { ViewSwitch, useViewMode } from '../play3d/viewMode';
+
+// Vue 3D chargée à la demande : three.js n'alourdit pas la vue de dessus.
+const View3D = lazy(() => import('../play3d/View3D'));
 
 type Phase = 'playing' | 'choosing' | 'ended' | 'review';
 
@@ -49,6 +54,12 @@ export function PlayRunner({
   const node = currentNode(path);
   const nodeStart = timeline.stepStartTime(path.nodeFirstStep[path.nodeFirstStep.length - 1] ?? 0);
   const { state, playback } = usePlayback(timeline, { speed: 1 });
+  const [viewMode, setViewMode] = useViewMode();
+  // Vue 3D : les autres joueurs de la glace quand l'action en a (sinon seulement les siens).
+  const crowdAt = useMemo(
+    () => crowdFor(EXTRAS_BY_TREE[tree.id], (t) => timeline.frameAt(t)),
+    [tree.id, timeline],
+  );
   // Zoom automatique sur la zone où se joue toute l'action (tous chemins confondus).
   const view = useMemo(() => {
     const xs = [
@@ -184,19 +195,38 @@ export function PlayRunner({
           )
         )}
 
-        <Board
-          surface={timeline.surface}
-          view={view}
-          focus={focus}
-          panWithOneFinger
-          onTap={() => phase !== 'choosing' && playback.toggle()}
-        >
-          <MarkersLayer markers={path.scenario.markers} />
-          <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
-          {phase === 'choosing' && node.choices && (
-            <ChoiceLayer choices={node.choices} from={from} frame={frame} onChoose={choose} />
-          )}
-        </Board>
+        {viewMode === 'top' ? (
+          <Board
+            surface={timeline.surface}
+            view={view}
+            focus={focus}
+            panWithOneFinger
+            onTap={() => phase !== 'choosing' && playback.toggle()}
+          >
+            <MarkersLayer markers={path.scenario.markers} />
+            <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
+            {phase === 'choosing' && node.choices && (
+              <ChoiceLayer choices={node.choices} from={from} frame={frame} onChoose={choose} />
+            )}
+          </Board>
+        ) : (
+          <div className="board-3d">
+            <Suspense fallback={<div className="board-3d-loading">Chargement de la 3D…</div>}>
+              <View3D
+                timeline={timeline}
+                frame={frame}
+                mode={viewMode}
+                extras={crowdAt(state.time)}
+                choices={phase === 'choosing' ? node.choices : undefined}
+                onChoose={choose}
+                onTap={() => phase !== 'choosing' && playback.toggle()}
+                onOpenTop={() => setViewMode('top')}
+                resetKey={round}
+              />
+            </Suspense>
+          </div>
+        )}
+        <ViewSwitch mode={viewMode} onChange={setViewMode} className="floating-view" />
         <GoalBurst events={timeline.events} time={state.time} />
       </div>
 

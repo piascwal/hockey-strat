@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CARRY_STYLE_LABELS,
   compileScenario,
@@ -22,6 +22,10 @@ import { RadialMenu, type RadialItem } from './RadialMenu';
 import { DecisionSheet, SaveSheet, SettingsSheet, StepSheet } from './sheets';
 import { useEditor } from './store';
 import { useEditorGestures, type LongPressInfo } from './useEditorGestures';
+import { ViewSwitch, useViewMode } from '../play3d/viewMode';
+
+// Vue 3D de la lecture, chargée à la demande (three.js n'alourdit pas l'éditeur).
+const View3D = lazy(() => import('../play3d/View3D'));
 
 type SheetKind = 'step' | 'decision' | 'settings' | 'save' | null;
 
@@ -52,6 +56,8 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: RadialItem[] } | null>(null);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [immersive, setImmersive] = useState(false);
+  // Lecture : vue de dessus, ou 3D derrière / dans les yeux du joueur (l'édition reste de dessus).
+  const [viewMode, setViewMode] = useViewMode();
 
   const timeline = useMemo(() => compileScenario(doc), [doc]);
   const { state: pbState, playback } = usePlayback(timeline, {
@@ -211,38 +217,53 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
             onEdit={() => !playing && stepIndex >= 0 && setSheet('step')}
           />
         )}
-        <Board
-          ref={board}
-          surface={timeline.surface}
-          view={prefs.view}
-          {...(playing ? { onTap: () => playback.toggle(), panWithOneFinger: true } : handlers)}
-        >
-          <MarkersLayer markers={(live.preview ?? doc).markers} />
-          <DrawingLayer
-            drawings={doc.drawings}
-            stepId={shownStep?.id ?? null}
-            live={
-              live.stroke
-                ? { points: live.stroke, color: prefs.penColor, arrow: prefs.penArrow }
-                : null
-            }
-          />
-          {!playing && prefs.notation && stepIndex >= 0 && (
-            <PathOverlay
-              timeline={shownTimeline}
-              stepIndex={stepIndex}
-              endFrame={frame}
-              selection={selection}
+        {playing && viewMode !== 'top' ? (
+          <div className="board-3d">
+            <Suspense fallback={<div className="board-3d-loading">Chargement de la 3D…</div>}>
+              <View3D
+                timeline={timeline}
+                frame={frame}
+                mode={viewMode}
+                onTap={() => playback.toggle()}
+                onOpenTop={() => setViewMode('top')}
+              />
+            </Suspense>
+          </div>
+        ) : (
+          <Board
+            ref={board}
+            surface={timeline.surface}
+            view={prefs.view}
+            {...(playing ? { onTap: () => playback.toggle(), panWithOneFinger: true } : handlers)}
+          >
+            <MarkersLayer markers={(live.preview ?? doc).markers} />
+            <DrawingLayer
+              drawings={doc.drawings}
+              stepId={shownStep?.id ?? null}
+              live={
+                live.stroke
+                  ? { points: live.stroke, color: prefs.penColor, arrow: prefs.penArrow }
+                  : null
+              }
             />
-          )}
-          <FrameLayer
-            roster={shownTimeline.roster}
-            frame={frame}
-            reach={prefs.reach}
-            selectedId={playing ? null : selectedPlayerId}
-          />
-          {live.puckAt && <Puck pos={live.puckAt} />}
-        </Board>
+            {!playing && prefs.notation && stepIndex >= 0 && (
+              <PathOverlay
+                timeline={shownTimeline}
+                stepIndex={stepIndex}
+                endFrame={frame}
+                selection={selection}
+              />
+            )}
+            <FrameLayer
+              roster={shownTimeline.roster}
+              frame={frame}
+              reach={prefs.reach}
+              selectedId={playing ? null : selectedPlayerId}
+            />
+            {live.puckAt && <Puck pos={live.puckAt} />}
+          </Board>
+        )}
+        {playing && <ViewSwitch mode={viewMode} onChange={setViewMode} className="floating-view" />}
 
         {playing && <GoalBurst events={timeline.events} time={pbState.time} />}
 

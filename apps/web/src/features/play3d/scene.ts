@@ -40,8 +40,8 @@ export interface SceneInput {
   /** Point du terrain vers lequel regarde la caméra (ex. le but attaqué). */
   lookTo: Vec2;
   camera: CameraOptions;
-  /** Tracé de l'enfant sur la glace (geste en cours). */
-  trace: readonly Vec2[];
+  /** Joueur suivi par la caméra (le joueur coaché, ou le porteur du palet). */
+  focusId?: string;
   /** Directions proposées (petites flèches au sol) pendant un choix. */
   hints: readonly Vec2[];
   /** Regard tourné par l'enfant (radians, + = vers la droite du joueur). */
@@ -54,7 +54,6 @@ export class Rink3D {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
   private players = new Map<string, PlayerMesh>();
   private puck: THREE.Group;
-  private traceLine: THREE.Mesh;
   private hintGroup = new THREE.Group();
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -88,24 +87,13 @@ export class Rink3D {
     for (const g of surface.goals) this.scene.add(buildGoal(g));
 
     for (const r of roster) {
-      const m = new PlayerMesh(r.team, r.label, r.role === 'goalie', !!r.focus);
+      const m = new PlayerMesh(r.team, r.label, r.role === 'goalie');
       this.players.set(r.id, m);
       this.scene.add(m.group);
     }
     this.puck = buildPuck();
     this.scene.add(this.puck);
 
-    this.traceLine = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial({
-        color: FOCUS_COLOR,
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-      }),
-    );
-    this.traceLine.renderOrder = 2;
-    this.scene.add(this.traceLine);
     this.scene.add(this.hintGroup);
   }
 
@@ -144,7 +132,7 @@ export class Rink3D {
     for (const e of input.extras) {
       let m = this.players.get(e.id);
       if (!m) {
-        m = new PlayerMesh(e.team, e.label, e.goalie, false);
+        m = new PlayerMesh(e.team, e.label, e.goalie);
         this.players.set(e.id, m);
         this.scene.add(m.group);
       }
@@ -157,18 +145,19 @@ export class Rink3D {
       this.puck.position.copy(at(frame.puck.pos, 0.02 + air));
     } else this.puck.visible = false;
 
-    this.updateTrace(input.trace);
     this.updateHints(input.hints, frame);
     this.updateCamera(input, dt);
     this.renderer.render(this.scene, this.camera);
   }
 
+  private focusId?: string;
+
   private focusFrame(frame: Frame): PlayerFrame | undefined {
-    for (const [id, m] of this.players) if (m.focus) return frame.players[id];
-    return undefined;
+    return this.focusId ? frame.players[this.focusId] : undefined;
   }
 
   private updateCamera(input: SceneInput, dt: number) {
+    this.focusId = input.focusId;
     if (input.camera.hfov !== this.hfov) {
       this.hfov = input.camera.hfov;
       this.applyFov();
@@ -229,18 +218,7 @@ export class Rink3D {
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     // Vue « dans ses yeux » : on ne voit plus que ses bras et sa crosse.
-    for (const m of this.players.values()) if (m.focus) m.setFirstPerson(c.back < 1);
-  }
-
-  private updateTrace(trace: readonly Vec2[]) {
-    const geo = this.traceLine.geometry;
-    if (trace.length < 2) {
-      this.traceLine.visible = false;
-      return;
-    }
-    this.traceLine.visible = true;
-    this.traceLine.geometry = ribbon(trace, 0.4, 0.05);
-    geo.dispose();
+    for (const [id, m] of this.players) m.setRole(id === input.focusId, c.back < 1);
   }
 
   private updateHints(hints: readonly Vec2[], frame: Frame) {
@@ -329,6 +307,7 @@ const sharedGeo = {
   ring: new THREE.RingGeometry(0.42, 0.55, 28),
   pad: new THREE.BoxGeometry(0.16, 0.55, 0.16),
 };
+const ringMat = new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, side: THREE.DoubleSide });
 const shadowMat = new THREE.MeshBasicMaterial({
   color: '#0b1a2c',
   transparent: true,
@@ -345,7 +324,8 @@ class PlayerMesh {
   private blade: THREE.Mesh;
   private arms: THREE.Mesh[] = [];
   private gloves: THREE.Mesh[] = [];
-  private tag?: THREE.Sprite;
+  private tag: THREE.Sprite;
+  private ring: THREE.Mesh;
   private legs: THREE.Mesh[] = [];
   private phase = Math.random() * 6;
 
@@ -353,7 +333,6 @@ class PlayerMesh {
     team: TeamSide,
     label: string,
     private goalie: boolean,
-    readonly focus: boolean,
   ) {
     const c = TEAM_COLORS[team];
     const jersey = new THREE.MeshLambertMaterial({ color: c.fill });
@@ -369,15 +348,11 @@ class PlayerMesh {
     shadow.position.y = 0.01;
     shadow.scale.setScalar(w);
     this.body.add(shadow);
-    if (focus) {
-      const ring = new THREE.Mesh(
-        sharedGeo.ring,
-        new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, side: THREE.DoubleSide }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.015;
-      this.group.add(ring);
-    }
+    this.ring = new THREE.Mesh(sharedGeo.ring, ringMat);
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.position.y = 0.015;
+    this.ring.visible = false;
+    this.group.add(this.ring);
 
     for (const side of [-1, 1]) {
       const leg = new THREE.Mesh(
@@ -427,21 +402,21 @@ class PlayerMesh {
     this.group.add(this.body);
     this.group.add(this.gear);
 
-    if (!focus) {
-      this.tag = labelSprite(label, c.fill);
-      this.tag.position.y = 1.85;
-      this.group.add(this.tag);
-    }
+    this.tag = labelSprite(label, c.fill);
+    this.tag.position.y = 1.85;
+    this.group.add(this.tag);
   }
 
-  /** Vue « dans mes yeux » : on cache le corps, on garde les bras et la crosse. */
-  setFirstPerson(on: boolean) {
-    this.body.visible = !on;
-    // Vus de si près, les bras cacheraient tout : on garde avant-bras, gants et crosse.
-    this.arms[0]!.visible = this.arms[2]!.visible = !on;
-    this.group.children.forEach((o) => {
-      if (o !== this.body && o !== this.gear) o.visible = !on;
-    });
+  /**
+   * Joueur suivi : anneau jaune, pas d'étiquette. En vue « dans mes yeux », on cache son corps
+   * et on garde avant-bras, gants et crosse (vus de si près, les bras cacheraient tout).
+   */
+  setRole(focus: boolean, firstPerson: boolean) {
+    const fp = focus && firstPerson;
+    this.ring.visible = focus && !fp;
+    this.tag.visible = !focus;
+    this.body.visible = !fp;
+    this.arms[0]!.visible = this.arms[2]!.visible = !fp;
   }
 
   update(pf: PlayerFrame) {

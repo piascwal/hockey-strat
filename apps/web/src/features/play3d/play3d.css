@@ -1,18 +1,4 @@
 /* Prototype « vue joueur » en 3D (tout est dans features/play3d). */
-.p3d .board-wrap {
-  background: #0d1a2e;
-  overflow: hidden;
-}
-.p3d-badge {
-  font-size: 11px;
-  font-weight: 800;
-  background: #ffc531;
-  color: #10233d;
-  border-radius: 6px;
-  padding: 1px 6px;
-  margin-left: 6px;
-  vertical-align: 2px;
-}
 .p3d-stage {
   position: absolute;
   inset: 0;
@@ -75,39 +61,6 @@
   border-radius: 10px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
 }
-.p3d-intro {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(13, 26, 46, 0.45);
-  padding: 16px;
-}
-.p3d-intro-card {
-  background: var(--panel);
-  color: var(--text);
-  border-radius: 16px;
-  padding: 16px;
-  max-width: 360px;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
-}
-.p3d-intro-card p {
-  margin: 8px 0;
-  font-size: 15px;
-}
-.p3d-intro-title {
-  font-weight: 800;
-  font-size: 19px;
-}
-.p3d-intro-card .btn {
-  width: 100%;
-  margin-top: 6px;
-}
-.p3d .caption {
-  z-index: 3;
-}
 .p3d-edge {
   position: absolute;
   left: 0;
@@ -149,70 +102,6 @@
   align-items: center;
   justify-content: center;
 }
-.p3d-cam {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  z-index: 4;
-  display: flex;
-  gap: 4px;
-  background: rgba(15, 39, 68, 0.88);
-  border-radius: 14px;
-  padding: 4px;
-}
-.p3d-cam button {
-  height: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: #fff;
-  font-weight: 800;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.p3d-cam button.on {
-  background: #ffc531;
-  color: #10233d;
-}
-@media (max-width: 420px) {
-  .p3d-cam span {
-    display: none;
-  }
-}
-.p3d-top {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  background: var(--bg);
-  display: flex;
-  flex-direction: column;
-}
-.p3d-top-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  color: var(--text-on-dark);
-  font-weight: 800;
-}
-.p3d-top-board {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.p3d-top-hint {
-  color: var(--text-on-dark);
-  font-size: 13px;
-  text-align: center;
-  padding: 6px 8px;
-  opacity: 0.85;
-}
 .p3d-front {
   position: absolute;
   left: 50%;
@@ -231,4 +120,10 @@
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+}
+.p3d-view {
+  position: absolute;
+  inset: 0;
+  background: #1c2b44;
+  overflow: hidden;
 }
