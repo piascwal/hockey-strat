@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlayerFrame, TeamSide, Vec2 } from '@hockey-strat/engine';
 import { TEAM_COLORS } from '../board/colors';
 import {
@@ -42,6 +43,17 @@ export interface RigTemplate {
   scene: THREE.Object3D;
   /** Partie de l'équipement de chaque sommet du corps (voir Region). */
   regions: Uint8Array;
+  /** Corps au repos (repère du modèle) : positions, normales lissées, triangles. */
+  rest: Float32Array;
+  normals: Float32Array;
+  /** Sommets confondus (même position) : même numéro. */
+  weld: Int32Array;
+  index: ArrayLike<number>;
+  /** Os principal de chaque sommet, et poids de peau (pour lier les vêtements). */
+  bones: Uint8Array;
+  boneNames: string[];
+  skinIndex: THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+  skinWeight: THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 }
 
 const enum Region {
@@ -74,6 +86,8 @@ function prepare(scene: THREE.Object3D): RigTemplate {
   const sw = body.geometry.getAttribute('skinWeight');
   const names = body.skeleton.bones.map((b) => b.name);
   const regions = new Uint8Array(pos.count);
+  const bones = new Uint8Array(pos.count);
+  const rest = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
@@ -88,8 +102,123 @@ function prepare(scene: THREE.Object3D): RigTemplate {
       }
     }
     regions[i] = regionOf(names[best] ?? '', v);
+    bones[i] = best;
+    v.toArray(rest, i * 3);
   }
-  return { scene, regions };
+  const index = body.geometry.getIndex()!.array;
+  return {
+    scene,
+    regions,
+    rest,
+    ...weldedNormals(rest, index),
+    index,
+    bones,
+    boneNames: names,
+    skinIndex: si,
+    skinWeight: sw,
+  };
+}
+
+/** Normales lissées, identiques pour les sommets confondus (pas de fente aux coutures). */
+function weldedNormals(
+  rest: Float32Array,
+  index: ArrayLike<number>,
+): { normals: Float32Array; weld: Int32Array } {
+  const n = rest.length / 3;
+  const key = (i: number) =>
+    `${Math.round(rest[i * 3]! * 2000)},${Math.round(rest[i * 3 + 1]! * 2000)},${Math.round(rest[i * 3 + 2]! * 2000)}`;
+  const ids = new Map<string, number>();
+  const group = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = key(i);
+    let g = ids.get(k);
+    if (g === undefined) {
+      g = ids.size;
+      ids.set(k, g);
+    }
+    group[i] = g;
+  }
+  const acc = new Float32Array(ids.size * 3);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let t = 0; t < index.length; t += 3) {
+    a.fromArray(rest, index[t]! * 3);
+    b.fromArray(rest, index[t + 1]! * 3);
+    c.fromArray(rest, index[t + 2]! * 3);
+    const f = c.sub(b).cross(a.sub(b)); // pondérée par l'aire
+    for (let k = 0; k < 3; k++) {
+      const g = group[index[t + k]!]! * 3;
+      acc[g] = acc[g]! + f.x;
+      acc[g + 1] = acc[g + 1]! + f.y;
+      acc[g + 2] = acc[g + 2]! + f.z;
+    }
+  }
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    a.fromArray(acc, group[i]! * 3).normalize();
+    a.toArray(out, i * 3);
+  }
+  return { normals: out, weld: group };
+}
+
+/**
+ * Lisse un vêtement (laplacien) : le tissu ne colle pas aux muscles. Les bords (ourlets)
+ * ne glissent que le long du bord, pour rester nets et sans dents de scie.
+ */
+function smoothShell(pos: Float32Array, idx: number[], weld: Int32Array, iterations: number) {
+  const n = pos.length / 3;
+  // Sommets confondus (coutures) : on lisse par groupe.
+  const ids = new Map<number, number>();
+  const gOf = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    let g = ids.get(weld[i]!);
+    if (g === undefined) {
+      g = ids.size;
+      ids.set(weld[i]!, g);
+    }
+    gOf[i] = g;
+  }
+  const G = ids.size;
+  const edges = new Map<number, number>();
+  const ek = (a: number, b: number) => (a < b ? a * G + b : b * G + a);
+  for (let t = 0; t < idx.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = gOf[idx[t + k]!]!;
+      const b = gOf[idx[t + ((k + 1) % 3)]!]!;
+      if (a !== b) edges.set(ek(a, b), (edges.get(ek(a, b)) ?? 0) + 1);
+    }
+  }
+  const nb: number[][] = Array.from({ length: G }, () => []);
+  const border = new Uint8Array(G);
+  for (const [key, count] of edges) {
+    const a = Math.floor(key / G);
+    const b = key % G;
+    if (count === 1) border[a] = border[b] = 1;
+  }
+  for (const [key, count] of edges) {
+    const a = Math.floor(key / G);
+    const b = key % G;
+    // Un sommet du bord ne suit que ses voisins du bord.
+    if (!border[a] || count === 1) nb[a]!.push(b);
+    if (!border[b] || count === 1) nb[b]!.push(a);
+  }
+  let cur = new Float32Array(G * 3);
+  for (let i = 0; i < n; i++) cur.set(pos.subarray(i * 3, i * 3 + 3), gOf[i]! * 3);
+  let next = new Float32Array(G * 3);
+  for (let it = 0; it < iterations; it++) {
+    for (let g = 0; g < G; g++) {
+      const list = nb[g]!;
+      for (let c = 0; c < 3; c++) {
+        let m = 0;
+        for (const o of list) m += cur[o * 3 + c]!;
+        const v = cur[g * 3 + c]!;
+        next[g * 3 + c] = list.length ? v + 0.5 * (m / list.length - v) : v;
+      }
+    }
+    [cur, next] = [next, cur];
+  }
+  for (let i = 0; i < n; i++) pos.set(cur.subarray(gOf[i]! * 3, gOf[i]! * 3 + 3), i * 3);
 }
 
 /** Couleur d'un sommet selon l'os qui le porte et sa hauteur (pose de repos). */
@@ -99,14 +228,12 @@ function regionOf(bone: string, p: THREE.Vector3): Region {
   if (/lowerarm/.test(bone)) {
     const ax = Math.abs(p.x);
     if (ax > 0.6) return Region.Glove;
-    if (ax > 0.53 && ax < 0.57) return Region.Stripe;
     return Region.Jersey;
   }
   if (/spine|clavicle|upperarm/.test(bone)) return Region.Jersey;
   if (/pelvis|thigh/.test(bone)) return p.y > 1.08 ? Region.Jersey : Region.Pants;
   if (/calf/.test(bone)) {
     if (p.y < 0.19) return Region.Skate;
-    if (p.y > 0.3 && p.y < 0.36) return Region.Stripe;
     return Region.Sock;
   }
   return Region.Skate;
@@ -144,45 +271,282 @@ function coloredGeometry(
   return g;
 }
 
-/* ---------------------------------------------------------------- équipement */
+/* ---------------------------------------------------------------- vêtements */
 
-const lathe = (pts: [number, number][]) =>
-  new THREE.LatheGeometry(
-    pts.map(([r, y]) => new THREE.Vector2(r, y)),
-    22,
-  );
-/** Maillot ample avec épaulières dessous (hauteurs du modèle, en m). */
-const jerseyShell = lathe([
-  [0.172, 0.99],
-  [0.186, 1.05],
-  [0.182, 1.15],
-  [0.19, 1.25],
-  [0.226, 1.35],
-  [0.248, 1.43],
-  [0.244, 1.5],
-  [0.196, 1.555],
-  [0.11, 1.585],
-  [0.07, 1.595],
-]);
-/** Culotte de hockey (haut), les cuisses ont chacune leur jambe. */
-const pantsShell = lathe([
-  [0.17, 0.86],
-  [0.205, 0.9],
-  [0.215, 0.98],
-  [0.205, 1.06],
-  [0.18, 1.1],
-  [0.16, 1.11],
-]);
-const pantsLeg = new THREE.CylinderGeometry(0.118, 0.128, 1, 14);
-const sockGeo = new THREE.CylinderGeometry(0.068, 0.078, 1, 12);
-const bandGeo = new THREE.CylinderGeometry(1, 1, 1, 22, 1, true);
-const visorGeo = new THREE.CylinderGeometry(0.122, 0.118, 0.055, 16, 1, true, -0.75, 1.5);
-const gloveGeo = new THREE.BoxGeometry(0.2, 0.105, 0.12);
-const cuffGeo = new THREE.CylinderGeometry(0.068, 0.074, 0.11, 12);
-const bootGeo = new THREE.BoxGeometry(0.1, 0.14, 0.26);
-const toeGeo = new THREE.SphereGeometry(0.058, 12, 8);
-const bladeGeo = new THREE.BoxGeometry(0.014, 0.04, 0.32);
-const goaliePad = new THREE.BoxGeometry(0.22, 1, 0.2);
+/**
+ * Les vêtements sont des « peaux » du corps : on reprend les triangles d'une partie du corps
+ * (torse et bras pour le maillot, tête pour le casque…), on les gonfle le long des normales
+ * de quelques centimètres, et on les lie au même squelette. Ils épousent donc la forme du corps
+ * et bougent avec lui, comme de vrais vêtements (technique classique des jeux : vêtements
+ * en SkinnedMesh partageant le squelette du personnage).
+ */
+type Part = 'jersey' | 'pants' | 'socks' | 'gloves' | 'skates' | 'helmet';
+const PARTS: readonly Part[] = ['jersey', 'pants', 'socks', 'gloves', 'skates', 'helmet'];
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Épaisseur (m) du vêtement sur ce sommet, ou -1 s'il n'en fait pas partie. */
+function thickness(part: Part, bone: string, p: THREE.Vector3, goalie: boolean): number {
+  const ax = Math.abs(p.x);
+  const isHand = /hand|index|middle|ring|pinky|thumb/.test(bone);
+  switch (part) {
+    case 'jersey': {
+      const torso = /spine|clavicle/.test(bone) || (/pelvis|thigh/.test(bone) && p.y > 0.98);
+      const arm = /upperarm/.test(bone) || (/lowerarm/.test(bone) && ax < 0.62);
+      if (!torso && !arm) return -1;
+      const g = goalie ? 1.35 : 1;
+      if (arm) {
+        // Manches amples, coudières sous le maillot.
+        const elbow = 1 - smooth(0.02, 0.07, Math.abs(ax - 0.46));
+        return (0.046 + elbow * 0.02 + (1 - smooth(0.2, 0.3, ax)) * 0.03) * g;
+      }
+      // Épaulières (haut du torse), maillot qui flotte en bas.
+      const pads = smooth(1.3, 1.46, p.y) * (1 - smooth(1.5, 1.6, p.y));
+      const hem = 1 - smooth(1.0, 1.16, p.y);
+      return (0.05 + pads * 0.025 + hem * 0.055) * g;
+    }
+    case 'pants': {
+      if (!/pelvis|thigh|spine_01/.test(bone) || p.y < 0.64 || p.y > 1.13) return -1;
+      const g = goalie ? 1.2 : 1;
+      return (0.058 + (1 - smooth(0.66, 0.8, p.y)) * 0.012 + smooth(0.86, 0.98, p.y) * 0.012) * g;
+    }
+    case 'socks': {
+      const calf = /calf/.test(bone) && p.y > 0.17;
+      const knee = /thigh/.test(bone) && p.y < 0.72;
+      if (!calf && !knee) return -1;
+      // Protège-tibias sous les bas (plus épais devant) ; jambières pour le gardien.
+      const front = smooth(-0.08, 0.02, p.z);
+      return goalie ? 0.07 + front * 0.06 : 0.026 + front * 0.014;
+    }
+    case 'gloves': {
+      if (!isHand && !(/lowerarm/.test(bone) && ax >= 0.6)) return -1;
+      if (goalie) return isHand ? 0.06 : 0.055;
+      return isHand ? 0.03 : 0.04 + smooth(0.6, 0.68, ax) * 0.008;
+    }
+    case 'skates': {
+      if (!(/foot|ball/.test(bone) || (/calf/.test(bone) && p.y <= 0.2))) return -1;
+      return 0.02;
+    }
+    case 'helmet': {
+      if (!/^(Head|neck)/.test(bone)) return -1;
+      const face = p.z > 0.03 && p.y < 1.745;
+      if (goalie) {
+        // Masque : couvre tout sauf la fenêtre de la grille devant les yeux.
+        const window = p.z > 0.045 && p.y > 1.625 && p.y < 1.745 && ax < 0.075;
+        if (window || p.y < 1.585) return -1;
+        return 0.03 + smooth(1.7, 1.8, p.y) * 0.01;
+      }
+      // Casque : dessus et arrière du crâne, oreillettes ; le visage reste à l'air.
+      if (face || p.y < 1.61) return -1;
+      return 0.04 + smooth(1.66, 1.8, p.y) * 0.022;
+    }
+  }
+}
+
+/** Couleur de fond d'un vêtement (les bandes viennent ensuite, nettes, au dessin). */
+function garmentColor(part: Part, c: { fill: string; dark: string }, goalie: boolean): string {
+  switch (part) {
+    case 'jersey':
+      return c.fill;
+    case 'pants':
+      return c.dark;
+    case 'socks':
+      return goalie ? WHITE : c.fill;
+    case 'gloves':
+      return goalie ? WHITE : c.dark;
+    case 'skates':
+      return '#141518';
+    case 'helmet':
+      return goalie ? WHITE : c.dark;
+  }
+}
+
+/** Bande de couleur : sur la hauteur (y) ou le long du bras (|x|), en pose de repos. */
+interface Band {
+  axis: 'y' | 'x';
+  min: number;
+  max: number;
+  color: string;
+}
+
+function garmentBands(part: Part, c: { fill: string; dark: string }, goalie: boolean): Band[] {
+  switch (part) {
+    case 'jersey':
+      return [
+        { axis: 'y', min: 1.07, max: 1.11, color: WHITE },
+        { axis: 'y', min: 1.11, max: 1.13, color: c.dark },
+        { axis: 'x', min: 0.49, max: 0.535, color: WHITE },
+        { axis: 'x', min: 0.535, max: 0.56, color: c.dark },
+      ];
+    case 'pants':
+      return [{ axis: 'y', min: 0.672, max: 0.7, color: WHITE }];
+    case 'socks':
+      return goalie
+        ? [{ axis: 'y', min: 0.36, max: 0.41, color: c.fill }]
+        : [
+            { axis: 'y', min: 0.29, max: 0.335, color: WHITE },
+            { axis: 'y', min: 0.37, max: 0.392, color: WHITE },
+          ];
+    case 'skates':
+      return [{ axis: 'y', min: -1, max: 0.035, color: '#e9edf2' }];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Tissu : couleur de fond par sommet, bandes dessinées au pixel d'après la position
+ * de repos (attribut « rest »), donc nettes et sans dents de scie.
+ */
+const clothCache = new Map<string, THREE.Material>();
+function clothMaterial(bands: Band[]): THREE.Material {
+  const key = JSON.stringify(bands);
+  let m = clothCache.get(key);
+  if (!m) {
+    const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+    const glsl = bands
+      .map((b) => {
+        const col = new THREE.Color(b.color);
+        const v = b.axis === 'y' ? 'vRest.y' : 'abs(vRest.x)';
+        const f = (x: number) => x.toFixed(4);
+        return `{ float v = ${v}; float a = smoothstep(${f(b.min - 0.002)}, ${f(b.min + 0.002)}, v) * (1.0 - smoothstep(${f(b.max - 0.002)}, ${f(b.max + 0.002)}, v));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${f(col.r)}, ${f(col.g)}, ${f(col.b)}), a); }`;
+      })
+      .join('\n');
+    mm.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;',
+        )
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${glsl}`);
+    };
+    mm.customProgramCacheKey = () => key;
+    m = mm;
+    clothCache.set(key, m);
+  }
+  return m;
+}
+
+/** Lissage par vêtement : le maillot et la culotte flottent, le casque est une coque lisse. */
+const SMOOTHING: Record<Part, number> = {
+  jersey: 14,
+  pants: 12,
+  socks: 6,
+  gloves: 4,
+  skates: 6,
+  helmet: 10,
+};
+
+const garmentCache = new Map<string, THREE.BufferGeometry[]>();
+
+/** Géométries des vêtements d'une équipe (partagées entre ses joueurs). */
+function garments(tpl: RigTemplate, team: TeamSide, goalie: boolean): THREE.BufferGeometry[] {
+  const key = `${team}|${goalie}`;
+  const hit = garmentCache.get(key);
+  if (hit) return hit;
+  const c = TEAM_COLORS[team];
+  const { rest, normals, index, bones, skinIndex, skinWeight } = tpl;
+  const p = new THREE.Vector3();
+  const color = new THREE.Color();
+  const out: THREE.BufferGeometry[] = [];
+  for (const part of PARTS) {
+    const n = rest.length / 3;
+    const off = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      p.fromArray(rest, i * 3);
+      off[i] = thickness(part, tpl.boneNames[bones[i]!] ?? '', p, goalie);
+    }
+    // Triangles dont les trois sommets sont dans le vêtement.
+    const remap = new Int32Array(n).fill(-1);
+    const idx: number[] = [];
+    const src: number[] = [];
+    for (let t = 0; t < index.length; t += 3) {
+      const a = index[t]!;
+      const b = index[t + 1]!;
+      const d = index[t + 2]!;
+      if (off[a]! < 0 || off[b]! < 0 || off[d]! < 0) continue;
+      for (const v of [a, b, d]) {
+        if (remap[v]! < 0) {
+          remap[v] = src.length;
+          src.push(v);
+        }
+        idx.push(remap[v]!);
+      }
+    }
+    const pos = new Float32Array(src.length * 3);
+    const col = new Float32Array(src.length * 3);
+    const restOut = new Float32Array(src.length * 3);
+    const si = new Uint16Array(src.length * 4);
+    const sw = new Float32Array(src.length * 4);
+    src.forEach((v, j) => {
+      p.fromArray(rest, v * 3);
+      color.set(garmentColor(part, c, goalie)).toArray(col, j * 3);
+      p.toArray(restOut, j * 3);
+      p.addScaledVector(new THREE.Vector3().fromArray(normals, v * 3), off[v]!);
+      p.toArray(pos, j * 3);
+      for (let k = 0; k < 4; k++) {
+        si[j * 4 + k] = skinIndex.getComponent(v, k);
+        sw[j * 4 + k] = skinWeight.getComponent(v, k);
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    smoothShell(
+      pos,
+      idx,
+      Int32Array.from(src, (v) => tpl.weld[v]!),
+      SMOOTHING[part],
+    );
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('rest', new THREE.BufferAttribute(restOut, 3));
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    g.userData.part = part;
+    g.userData.bands = garmentBands(part, c, goalie);
+    out.push(g);
+  }
+  garmentCache.set(key, out);
+  return out;
+}
+
+/** Visière transparente (joueurs) : laisse voir les yeux. */
+const visorGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true, -1.2, 2.4);
+const visorRimGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true, -1.2, 2.4);
+
+/** Grille du masque du gardien : barreaux fins et courbes devant le visage. */
+let cageGeo: THREE.BufferGeometry | null = null;
+function cage(): THREE.BufferGeometry {
+  if (cageGeo) return cageGeo;
+  const z = (x: number) => 0.142 - 3.2 * x * x;
+  const bars: THREE.BufferGeometry[] = [];
+  for (const x of [-0.042, -0.014, 0.014, 0.042]) {
+    const curve = new THREE.LineCurve3(
+      new THREE.Vector3(x, 1.618, z(x) - 0.012),
+      new THREE.Vector3(x, 1.75, z(x) - 0.004),
+    );
+    bars.push(new THREE.TubeGeometry(curve, 1, 0.0042, 6));
+  }
+  for (const y of [1.645, 1.678, 1.712]) {
+    const pts = [-0.085, -0.05, 0, 0.05, 0.085].map(
+      (x) => new THREE.Vector3(x, y, z(x) - (1.75 - y) * 0.06),
+    );
+    bars.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.0042, 6));
+  }
+  cageGeo = mergeGeometries(bars)!;
+  return cageGeo;
+}
+
+const bladeGeo = new THREE.BoxGeometry(0.012, 0.045, 0.3);
+const holderGeo = new THREE.BoxGeometry(0.03, 0.04, 0.26);
 
 const BONES = [
   'pelvis',
@@ -305,10 +669,7 @@ export class RiggedPlayer implements Player3D {
     private goalie: boolean,
   ) {
     const c = TEAM_COLORS[team];
-    const dark = mat(c.dark, 0.6);
-    const jersey = mat(c.fill, 0.75);
     const white = mat(WHITE, 0.6);
-    const black = mat('#141518', 0.45);
     const steel = mat('#cfd6de', 0.25, { metalness: 0.6 });
 
     this.rig = cloneSkinned(tpl.scene);
@@ -357,108 +718,58 @@ export class RiggedPlayer implements Player3D {
       if (hide) this.hideInEyes.push(m);
       return m;
     };
-    const gw = goalie ? 1.16 : 1;
+    // Vêtements : peaux gonflées du corps, liées au même squelette.
+    const body = this.rig.getObjectByName(BODY_MESH) as THREE.SkinnedMesh;
+    const skeleton = new THREE.Skeleton(body.skeleton.bones); // liaison dans la pose de repos
+    for (const g of garments(tpl, team, goalie)) {
+      const m = new THREE.SkinnedMesh(g, clothMaterial(g.userData.bands as Band[]));
+      m.frustumCulled = false;
+      this.rig.add(m);
+      m.bind(skeleton, new THREE.Matrix4());
+      if (g.userData.part !== 'gloves') this.hideInEyes.push(m);
+    }
 
-    // Casque (ou masque blanc du gardien) et visière.
-    const helmet = new THREE.Mesh(geo.helmet, goalie ? white : dark);
-    helmet.scale.set(goalie ? 1.05 : 0.98, 1.08, 1.14);
-    put(B.Head, helmet, [0, 1.69, -0.012]);
+    // Visière transparente (on voit les yeux) ou grille du masque du gardien.
     if (goalie) {
-      const cage = new THREE.Mesh(geo.joint, mat('#2b2f36', 0.5, { wireframe: true }));
-      cage.scale.set(0.105, 0.115, 0.1);
-      put(B.Head, cage, [0, 1.655, 0.045]);
+      put(B.Head, new THREE.Mesh(cage(), mat('#c9ced6', 0.3, { metalness: 0.7 })), [0, 0, 0]);
     } else {
       const visor = new THREE.Mesh(
         visorGeo,
-        mat('#1d2a3a', 0.1, {
+        mat('#bfe2ff', 0.05, {
           transparent: true,
-          opacity: 0.5,
-          metalness: 0.3,
+          opacity: 0.22,
+          metalness: 0.2,
           side: THREE.DoubleSide,
+          depthWrite: false,
         }),
       );
-      visor.scale.set(0.95, 1, 1.1);
-      put(B.Head, visor, [0, 1.655, -0.005]);
+      visor.scale.set(0.122, 0.085, 0.142);
+      put(B.Head, visor, [0, 1.69, -0.006]);
+      const rim = new THREE.Mesh(visorRimGeo, mat('#9aa6b4', 0.4, { side: THREE.DoubleSide }));
+      rim.scale.set(0.123, 0.004, 0.143);
+      put(B.Head, rim, [0, 1.6475, -0.006]);
     }
 
-    // Maillot ample, bande blanche en bas, numéro dans le dos.
-    const shell = new THREE.Mesh(jerseyShell, jersey);
-    shell.scale.set(gw, 1, 0.72 * gw);
-    put(B.spine_02, shell, [0, 0, -0.02]);
-    for (const [y, h, m] of [
-      [1.04, 0.035, white],
-      [1.08, 0.025, dark],
-    ] as const) {
-      const band = new THREE.Mesh(bandGeo, m);
-      band.scale.set(0.187 * gw, h, 0.187 * 0.72 * gw);
-      put(B.spine_02, band, [0, y, -0.02]);
-    }
+    // Numéro dans le dos du maillot.
     if (!goalie) {
       const num = new THREE.Mesh(geo.number, numberMaterial(label));
       num.rotation.y = Math.PI;
       num.scale.setScalar(0.95);
-      put(B.spine_02, num, [0, 1.33, -0.02 - 0.222 * 0.72 - 0.012]);
+      put(B.spine_03, num, [0, 1.33, -0.232]);
     }
 
-    // Culotte et ses jambes, bas rayés, patins.
-    const pants = new THREE.Mesh(pantsShell, dark);
-    pants.scale.set(gw, 1, 0.8 * gw);
-    put(B.pelvis, pants, [0, 0, -0.02]);
+    // Lames des patins (acier) sur leur support blanc.
     for (const s of ['l', 'r'] as const) {
-      const x = (s === 'l' ? 1 : -1) * 0.105;
-      const thigh = B[`thigh_${s}`];
-      const calf = B[`calf_${s}`];
-      const foot = B[`foot_${s}`];
-      const leg = new THREE.Mesh(pantsLeg, dark);
-      leg.scale.set(gw, 0.27, gw);
-      put(thigh, leg, [x * gw, 0.8, -0.03]);
-      const legBand = new THREE.Mesh(bandGeo, white);
-      legBand.scale.set(0.132 * gw, 0.025, 0.132 * gw);
-      put(thigh, legBand, [x * gw, 0.7, -0.03]);
-      if (goalie) {
-        const pad = new THREE.Mesh(goaliePad, white);
-        pad.scale.set(0.85, 0.56, 0.8);
-        put(calf, pad, [x, 0.33, 0.02]);
-        const stripe = new THREE.Mesh(geo.padStripe, jersey);
-        stripe.scale.set(0.96, 1, 0.92);
-        put(calf, stripe, [x, 0.42, 0.02]);
-      } else {
-        const sock = new THREE.Mesh(sockGeo, jersey);
-        setBetween(sock, new THREE.Vector3(x, 0.17, -0.07), new THREE.Vector3(x, 0.56, -0.04));
-        sock.scale.x = sock.scale.z = 1;
-        put(calf, sock, [sock.position.x, sock.position.y, sock.position.z]);
-        const stripe = new THREE.Mesh(bandGeo, white);
-        stripe.scale.set(0.079, 0.045, 0.079);
-        put(calf, stripe, [x, 0.33, -0.058]);
-      }
-      put(foot, new THREE.Mesh(bootGeo, black), [x, 0.095, -0.03]);
-      const toe = new THREE.Mesh(toeGeo, black);
-      toe.scale.set(0.95, 0.8, 1);
-      put(foot, toe, [x, 0.06, 0.1]);
-      put(foot, new THREE.Mesh(bladeGeo, steel), [x, 0.012, -0.02]);
+      const x = (s === 'l' ? 1 : -1) * 0.114;
+      put(B[`foot_${s}`], new THREE.Mesh(holderGeo, white), [x, 0.012, 0.0]);
+      put(B[`foot_${s}`], new THREE.Mesh(bladeGeo, steel), [x, -0.012, 0.0]);
     }
 
-    // Gants (le gardien : bloqueur à droite, mitaine à gauche).
+    // Point de prise de la crosse (centre du gant).
     const tips = {} as Record<'l' | 'r', THREE.Object3D>;
     for (const s of ['l', 'r'] as const) {
       const sign = s === 'l' ? 1 : -1;
-      const hand = B[`hand_${s}`];
-      if (goalie && s === 'r') {
-        const blocker = new THREE.Mesh(geo.blocker, white);
-        blocker.rotation.set(0, Math.PI / 2, 0);
-        put(hand, blocker, [sign * 0.8, 1.45, -0.03], false);
-      } else if (goalie) {
-        const catcher = new THREE.Mesh(geo.catcher, white);
-        catcher.rotation.z = Math.PI / 2;
-        put(hand, catcher, [sign * 0.8, 1.45, -0.04], false);
-      } else {
-        put(hand, new THREE.Mesh(gloveGeo, dark), [sign * 0.8, 1.452, -0.062], false);
-      }
-      const cuff = new THREE.Mesh(cuffGeo, dark);
-      cuff.rotation.z = Math.PI / 2;
-      put(hand, cuff, [sign * 0.665, 1.455, -0.064], false);
-      // Point de prise de la crosse (centre du gant).
-      tips[s] = put(hand, new THREE.Object3D(), [sign * 0.8, 1.452, -0.062], false);
+      tips[s] = put(B[`hand_${s}`], new THREE.Object3D(), [sign * 0.8, 1.452, -0.062], false);
     }
     this.gloveTips = tips;
 
