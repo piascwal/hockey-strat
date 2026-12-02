@@ -31,6 +31,8 @@ export interface View3DProps {
   onOpenTop?(): void;
   /** Change à chaque « recommencer » : la caméra se recale sans glisser. */
   resetKey?: number;
+  /** Zones de crosse et de feinte sur la glace (Ardoise, réglage de la roue crantée). */
+  reach?: 'opponents' | 'all' | 'none';
 }
 
 const NO_EXTRAS: readonly ExtraFrame[] = [];
@@ -46,6 +48,7 @@ export default function View3D({
   onTap,
   onOpenTop,
   resetKey = 0,
+  reach = 'none',
 }: View3DProps) {
   const [yaw, setYaw] = useState(0);
   const choiceKey = choices.map((c) => c.id).join('|');
@@ -100,6 +103,7 @@ export default function View3D({
         focusId={focusId}
         me={focus?.pos}
         resetKey={resetKey}
+        reach={reach}
         onYaw={setYaw}
         onChoose={(c) => onChoose?.(c)}
         onTap={() => onTap?.()}
@@ -135,6 +139,7 @@ interface StageProps {
   focusId?: string;
   me?: Vec2;
   resetKey: number;
+  reach: 'opponents' | 'all' | 'none';
   onYaw(y: number): void;
   onChoose(c: PlayChoice): void;
   onTap(): void;
@@ -180,6 +185,7 @@ function Stage(props: StageProps) {
           hints,
           yaw: p.yaw,
           focusId: p.focusId,
+          reach: p.reach,
         },
         now,
       );

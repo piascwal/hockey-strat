@@ -6,10 +6,11 @@ import type {
   PlayerFrame,
   RosterEntry,
   SurfaceSpec,
-  TeamSide,
   Vec2,
 } from '@hockey-strat/engine';
-import { FOCUS_COLOR, STICK_COLOR, TEAM_COLORS } from '../board/colors';
+import { STICK } from '@hockey-strat/engine';
+import { FOCUS_COLOR } from '../board/colors';
+import { PlayerMesh, ReachZone3D } from './player';
 import type { ExtraFrame } from './crowd';
 
 /**
@@ -42,6 +43,8 @@ export interface SceneInput {
   camera: CameraOptions;
   /** Joueur suivi par la caméra (le joueur coaché, ou le porteur du palet). */
   focusId?: string;
+  /** Zones de crosse sur la glace (Ardoise) : adversaires seulement, tout le monde, ou rien. */
+  reach?: 'opponents' | 'all' | 'none';
   /** Directions proposées (petites flèches au sol) pendant un choix. */
   hints: readonly Vec2[];
   /** Regard tourné par l'enfant (radians, + = vers la droite du joueur). */
@@ -53,6 +56,7 @@ export class Rink3D {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
   private players = new Map<string, PlayerMesh>();
+  private zones = new Map<string, { zone: ReachZone3D; team: RosterEntry['team'] }>();
   private puck: THREE.Group;
   private hintGroup = new THREE.Group();
   private camPos = new THREE.Vector3();
@@ -90,6 +94,10 @@ export class Rink3D {
       const m = new PlayerMesh(r.team, r.label, r.role === 'goalie');
       this.players.set(r.id, m);
       this.scene.add(m.group);
+      const zone = new ReachZone3D(r.team, r.reach, STICK.dekeMargin);
+      zone.group.visible = false;
+      this.zones.set(r.id, { zone, team: r.team });
+      this.scene.add(zone.group);
     }
     this.puck = buildPuck();
     this.scene.add(this.puck);
@@ -127,6 +135,16 @@ export class Rink3D {
       const pf = frame.players[id];
       m.group.visible = !!pf;
       if (pf) m.update(pf);
+    }
+    // Zones de crosse (Ardoise) : comme en vue de dessus, adversaires du camp « home ».
+    const threats = new Set(frame.threats);
+    const warnings = new Set(frame.warnings);
+    const reach = input.reach ?? 'none';
+    for (const [id, z] of this.zones) {
+      const pf = frame.players[id];
+      const show = !!pf && reach !== 'none' && (reach === 'all' || z.team !== 'home');
+      z.zone.group.visible = show;
+      if (show) z.zone.update(pf.pos, threats.has(id), warnings.has(id));
     }
     // Figurants : créés à la volée.
     for (const e of input.extras) {
@@ -288,247 +306,6 @@ export class Rink3D {
 }
 
 /* ---------------------------------------------------------------- joueurs */
-
-const SKIN = '#f1c7a3';
-const PANTS = '#1d2533';
-const STICK_SHAFT = '#26282c';
-const sharedGeo = {
-  leg: new THREE.CylinderGeometry(0.075, 0.065, 0.5, 8),
-  skate: new THREE.BoxGeometry(0.3, 0.08, 0.1),
-  shorts: new THREE.CylinderGeometry(0.21, 0.19, 0.22, 12),
-  torso: new THREE.CylinderGeometry(0.24, 0.2, 0.5, 12),
-  head: new THREE.SphereGeometry(0.12, 14, 10),
-  helmet: new THREE.SphereGeometry(0.135, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-  arm: new THREE.CylinderGeometry(0.06, 0.055, 1, 8),
-  glove: new THREE.BoxGeometry(0.13, 0.11, 0.13),
-  stick: new THREE.CylinderGeometry(0.03, 0.03, 1, 8),
-  blade: new THREE.BoxGeometry(0.34, 0.09, 0.04),
-  shadow: new THREE.CircleGeometry(0.38, 16),
-  ring: new THREE.RingGeometry(0.42, 0.55, 28),
-  pad: new THREE.BoxGeometry(0.16, 0.55, 0.16),
-};
-const ringMat = new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, side: THREE.DoubleSide });
-const shadowMat = new THREE.MeshBasicMaterial({
-  color: '#0b1a2c',
-  transparent: true,
-  opacity: 0.22,
-  depthWrite: false,
-});
-
-class PlayerMesh {
-  readonly group = new THREE.Group();
-  private body = new THREE.Group();
-  /** Bras, gants et crosse : restent visibles en vue « dans mes yeux ». */
-  private gear = new THREE.Group();
-  private stick: THREE.Mesh;
-  private blade: THREE.Mesh;
-  private arms: THREE.Mesh[] = [];
-  private gloves: THREE.Mesh[] = [];
-  private tag: THREE.Sprite;
-  private ring: THREE.Mesh;
-  private legs: THREE.Mesh[] = [];
-  private phase = Math.random() * 6;
-
-  constructor(
-    team: TeamSide,
-    label: string,
-    private goalie: boolean,
-  ) {
-    const c = TEAM_COLORS[team];
-    const jersey = new THREE.MeshLambertMaterial({ color: c.fill });
-    const dark = new THREE.MeshLambertMaterial({ color: c.dark });
-    const pants = new THREE.MeshLambertMaterial({ color: PANTS });
-    const skin = new THREE.MeshLambertMaterial({ color: SKIN });
-    const shaftMat = new THREE.MeshLambertMaterial({ color: STICK_SHAFT });
-    const bladeMat = new THREE.MeshLambertMaterial({ color: STICK_COLOR });
-    const w = goalie ? 1.35 : 1;
-
-    const shadow = new THREE.Mesh(sharedGeo.shadow, shadowMat);
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.01;
-    shadow.scale.setScalar(w);
-    this.body.add(shadow);
-    this.ring = new THREE.Mesh(sharedGeo.ring, ringMat);
-    this.ring.rotation.x = -Math.PI / 2;
-    this.ring.position.y = 0.015;
-    this.ring.visible = false;
-    this.group.add(this.ring);
-
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(
-        goalie ? sharedGeo.pad : sharedGeo.leg,
-        goalie ? skinPad() : pants,
-      );
-      leg.position.set(0, 0.33, side * 0.11 * w);
-      this.legs.push(leg);
-      this.body.add(leg);
-      const skate = new THREE.Mesh(
-        sharedGeo.skate,
-        new THREE.MeshLambertMaterial({ color: '#111' }),
-      );
-      skate.position.set(0.04, 0.05, side * 0.11 * w);
-      this.body.add(skate);
-    }
-    const shorts = new THREE.Mesh(sharedGeo.shorts, pants);
-    shorts.position.y = 0.66;
-    shorts.scale.set(w, 1, w);
-    this.body.add(shorts);
-    const torso = new THREE.Mesh(sharedGeo.torso, jersey);
-    torso.position.y = 1.0;
-    torso.scale.set(w, 1, w * 1.05);
-    this.body.add(torso);
-    const head = new THREE.Mesh(sharedGeo.head, skin);
-    head.position.y = 1.36;
-    this.body.add(head);
-    const helmet = new THREE.Mesh(sharedGeo.helmet, dark);
-    helmet.position.y = 1.37;
-    this.body.add(helmet);
-
-    // Deux bras en deux morceaux (bras + avant-bras) et deux gants sur le manche.
-    for (let i = 0; i < 4; i++) {
-      const a = new THREE.Mesh(sharedGeo.arm, jersey);
-      this.arms.push(a);
-      this.gear.add(a);
-    }
-    for (let i = 0; i < 2; i++) {
-      const g = new THREE.Mesh(sharedGeo.glove, dark);
-      this.gloves.push(g);
-      this.gear.add(g);
-    }
-    this.stick = new THREE.Mesh(sharedGeo.stick, shaftMat);
-    this.blade = new THREE.Mesh(sharedGeo.blade, bladeMat);
-    this.gear.add(this.stick, this.blade);
-    // Le corps tourne avec le joueur ; les bras et la crosse sont placés en coordonnées du monde.
-    this.group.add(this.body);
-    this.group.add(this.gear);
-
-    this.tag = labelSprite(label, c.fill);
-    this.tag.position.y = 1.85;
-    this.group.add(this.tag);
-  }
-
-  /**
-   * Joueur suivi : anneau jaune, pas d'étiquette. En vue « dans mes yeux », on cache son corps
-   * et on garde avant-bras, gants et crosse (vus de si près, les bras cacheraient tout).
-   */
-  setRole(focus: boolean, firstPerson: boolean) {
-    const fp = focus && firstPerson;
-    this.ring.visible = focus && !fp;
-    this.tag.visible = !focus;
-    this.body.visible = !fp;
-    this.arms[0]!.visible = this.arms[2]!.visible = !fp;
-  }
-
-  update(pf: PlayerFrame) {
-    this.place(pf.pos, pf.facing, pf.moving);
-    this.pose(pf.pos, pf.facing, pf.stick.hand, pf.stick.blade);
-  }
-
-  /** Figurant : pas de crosse calculée par le moteur, on la pose devant lui. */
-  updateSimple(pos: Vec2, facing: number, moving: boolean) {
-    this.place(pos, facing, moving);
-    const f = { x: Math.cos(facing), y: Math.sin(facing) };
-    const side = { x: -f.y, y: f.x };
-    this.pose(
-      pos,
-      facing,
-      { x: pos.x + f.x * 0.25 + side.x * 0.2, y: pos.y + f.y * 0.25 + side.y * 0.2 },
-      { x: pos.x + f.x * 1.1 + side.x * 0.35, y: pos.y + f.y * 1.1 + side.y * 0.35 },
-    );
-  }
-
-  /** Crosse tenue à deux mains : main du haut au bout du manche, main du bas un tiers plus loin. */
-  private pose(pos: Vec2, facing: number, hand2: Vec2, blade2: Vec2) {
-    // Tout est relatif au groupe (placé sur le joueur).
-    const rel = (p: Vec2, h: number) => new THREE.Vector3(p.x - pos.x, h, p.y - pos.y);
-    const top = rel(hand2, 0.9);
-    const blade = rel(blade2, 0.05);
-    const shaft = new THREE.Vector3().subVectors(blade, top);
-    const butt = top.clone().addScaledVector(shaft, -0.08);
-    const low = top.clone().addScaledVector(shaft, 0.32);
-    setBetween(this.stick, butt, blade);
-    this.blade.position.copy(blade);
-    this.blade.rotation.set(0, -Math.atan2(shaft.z, shaft.x) + Math.PI / 2, 0);
-    this.gloves[0]!.position.copy(top);
-    this.gloves[1]!.position.copy(low);
-
-    // Épaules de part et d'autre du buste ; chaque main prend l'épaule la plus proche.
-    const sx = -Math.sin(facing) * 0.22;
-    const sz = Math.cos(facing) * 0.22;
-    const s1 = new THREE.Vector3(sx, 1.18, sz);
-    const s2 = new THREE.Vector3(-sx, 1.18, -sz);
-    const [forTop, forLow] = s1.distanceTo(top) <= s2.distanceTo(top) ? [s1, s2] : [s2, s1];
-    this.limb(0, forTop, top);
-    this.limb(2, forLow, low);
-  }
-
-  /** Bras en deux morceaux, coude un peu vers l'extérieur et vers le bas. */
-  private limb(i: number, shoulder: THREE.Vector3, hand: THREE.Vector3) {
-    const mid = shoulder.clone().lerp(hand, 0.5);
-    const out = new THREE.Vector3(shoulder.x, 0, shoulder.z).normalize().multiplyScalar(0.12);
-    mid.add(out);
-    mid.y -= 0.08;
-    setBetween(this.arms[i]!, shoulder, mid);
-    setBetween(this.arms[i + 1]!, mid, hand);
-  }
-
-  private place(pos: Vec2, facing: number, moving: boolean) {
-    this.group.position.set(pos.x, 0, pos.y);
-    this.body.rotation.set(0, -facing, 0);
-    // Penché en avant quand il patine, petites foulées.
-    const lean = moving && !this.goalie ? 0.22 : this.goalie ? 0.12 : 0.05;
-    this.body.rotation.z = -lean;
-    this.phase += moving ? 0.18 : 0;
-    const stride = moving ? Math.sin(this.phase) * 0.12 : 0;
-    this.legs[0]!.position.x = stride;
-    this.legs[1]!.position.x = -stride;
-    this.body.position.y = this.goalie ? -0.12 : moving ? -0.05 : 0;
-  }
-}
-
-function skinPad() {
-  return new THREE.MeshLambertMaterial({ color: '#f3f3f3' });
-}
-
-function setBetween(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
-  const d = new THREE.Vector3().subVectors(b, a);
-  const len = d.length();
-  mesh.position.copy(a).addScaledVector(d, 0.5);
-  mesh.scale.set(1, len || 0.001, 1);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-}
-
-const labelCache = new Map<string, THREE.SpriteMaterial>();
-function labelSprite(text: string, color: string): THREE.Sprite {
-  const key = `${text}|${color}`;
-  let mat = labelCache.get(key);
-  if (!mat) {
-    const c = document.createElement('canvas');
-    c.width = 128;
-    c.height = 128;
-    const g = c.getContext('2d')!;
-    g.fillStyle = color;
-    g.beginPath();
-    g.arc(64, 64, 56, 0, Math.PI * 2);
-    g.fill();
-    g.lineWidth = 8;
-    g.strokeStyle = '#ffffff';
-    g.stroke();
-    g.fillStyle = '#ffffff';
-    g.font = `bold ${text.length > 2 ? 44 : 64}px system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(text, 64, 68);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
-    labelCache.set(key, mat);
-  }
-  const s = new THREE.Sprite(mat);
-  s.scale.setScalar(0.5);
-  s.renderOrder = 3;
-  return s;
-}
 
 function buildPuck(): THREE.Group {
   const g = new THREE.Group();

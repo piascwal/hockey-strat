@@ -224,6 +224,7 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
                 timeline={timeline}
                 frame={frame}
                 mode={viewMode}
+                reach={prefs.reach}
                 onTap={() => playback.toggle()}
                 onOpenTop={() => setViewMode('top')}
               />
