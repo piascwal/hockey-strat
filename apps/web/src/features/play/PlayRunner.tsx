@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   compileScenario,
   currentNode,
@@ -17,6 +17,7 @@ import { usePlayback } from '../playback/usePlayback';
 import { Icon } from '../../shared/ui/Icon';
 import { ChoiceLayer } from './ChoiceLayer';
 import { GRADE_COLORS, GRADE_LABELS } from './grades';
+import { loadProgress, maxStars, recordAttempt } from './progress';
 
 type Phase = 'playing' | 'choosing' | 'ended' | 'review';
 
@@ -43,6 +44,9 @@ export function PlayRunner({
   const [choiceIds, setChoiceIds] = useState<string[]>([]);
   const [phase, setPhase] = useState<Phase>('playing');
   const [round, setRound] = useState(0);
+  /** Message de progression affiché à la fin (première réussite, nouveau record). */
+  const [badge, setBadge] = useState<string | null>(null);
+  const recorded = useRef<string | null>(null);
 
   const path = useMemo(() => walkTree(tree, choiceIds), [tree, choiceIds]);
   const timeline = useMemo(() => compileScenario(path.scenario), [path]);
@@ -75,6 +79,20 @@ export function PlayRunner({
     if (phase === 'playing') setPhase(node.choices?.length ? 'choosing' : 'ended');
     if (phase === 'review') setPhase('ended');
   }, [state.playing, state.time, timeline.duration, phase, node]);
+
+  // Partie terminée : on l'enregistre une seule fois (pas après « Revoir l'action »).
+  useEffect(() => {
+    if (phase !== 'ended' || !node.ending) return;
+    const key = `${round}|${choiceIds.join('>')}`;
+    if (recorded.current === key) return;
+    recorded.current = key;
+    const before = loadProgress()[tree.id]?.best ?? -1;
+    const after = recordAttempt(tree, choiceIds)[tree.id]?.best ?? 0;
+    const max = maxStars(tree);
+    if (after > before && after >= max) setBadge('Action réussie ! Elle est cochée dans ta liste.');
+    else if (after > before && before >= 0) setBadge('Nouveau record d’étoiles !');
+    else setBadge(null);
+  }, [phase, node, round, choiceIds, tree]);
 
   const choose = (c: PlayChoice) => setChoiceIds((ids) => [...ids, c.id]);
   const restart = () => {
@@ -207,6 +225,7 @@ export function PlayRunner({
               <Icon key={i} name="star" size={34} filled={i < stars} />
             ))}
           </div>
+          {badge && <div className="play-badge">{badge}</div>}
           <div className="quiz-prompt">{ending.title}</div>
           <div className="quiz-feedback">{ending.message}</div>
           <ol className="play-recap">
