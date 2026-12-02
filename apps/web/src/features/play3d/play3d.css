@@ -130,3 +130,43 @@
   display: inline-block;
   font-size: 12px;
 }
+.p3d-look {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 4;
+  display: flex;
+  gap: 4px;
+  background: rgba(15, 39, 68, 0.88);
+  border-radius: 14px;
+  padding: 4px;
+}
+.p3d-look button {
+  height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.p3d-look button.on {
+  background: #ffc531;
+  color: #10233d;
+}
+.p3d-look button:active {
+  background: var(--bg-2);
+}
+.p3d-look button:disabled {
+  opacity: 0.35;
+}
+@media (max-width: 420px) {
+  .p3d-look span {
+    display: none;
+  }
+}

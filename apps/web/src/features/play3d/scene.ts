@@ -32,7 +32,7 @@ export interface CameraOptions {
 export const CAMERA_BEHIND: CameraOptions = { back: 5, height: 3.2, ahead: 5, hfov: 84 };
 /** Au moment du choix : un peu plus haut et plus loin pour voir toutes les options. */
 export const CAMERA_CHOOSE: CameraOptions = { back: 6.5, height: 4.4, ahead: 5, hfov: 90 };
-export const CAMERA_EYES: CameraOptions = { back: 0.3, height: 1.35, ahead: 9, hfov: 96 };
+export const CAMERA_EYES: CameraOptions = { back: 0.9, height: 1.8, ahead: 4.5, hfov: 100 };
 
 export interface SceneInput {
   frame: Frame;
@@ -44,6 +44,8 @@ export interface SceneInput {
   trace: readonly Vec2[];
   /** Directions proposées (petites flèches au sol) pendant un choix. */
   hints: readonly Vec2[];
+  /** Regard tourné par l'enfant (radians, + = vers la droite du joueur). */
+  yaw: number;
 }
 
 export class Rink3D {
@@ -57,6 +59,7 @@ export class Rink3D {
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private snapped = false;
+  private yaw = 0;
   private lastTime = 0;
   private hfov = CAMERA_BEHIND.hfov;
   private iceTexture: THREE.CanvasTexture;
@@ -134,7 +137,7 @@ export class Rink3D {
     for (const [id, m] of this.players) {
       const pf = frame.players[id];
       m.group.visible = !!pf;
-      if (pf) m.update(pf, frame.puck?.carrierId === id);
+      if (pf) m.update(pf);
     }
     // Figurants : créés à la volée.
     for (const e of input.extras) {
@@ -189,6 +192,13 @@ export class Rink3D {
         dy /= k;
       }
     }
+    // Regard tourné (gauche / droite / derrière) : on pivote autour du joueur, en douceur.
+    this.yaw += (input.yaw - this.yaw) * (dt ? 1 - Math.exp(-dt * 6) : 1);
+    if (Math.abs(this.yaw) > 1e-4) {
+      const cs = Math.cos(this.yaw);
+      const sn = Math.sin(this.yaw);
+      [dx, dy] = [dx * cs - dy * sn, dx * sn + dy * cs];
+    }
     const c = input.camera;
     const pos = new THREE.Vector3(base.x - dx * c.back, c.height, base.y - dy * c.back);
     const look = new THREE.Vector3(base.x + dx * c.ahead, 0, base.y + dy * c.ahead);
@@ -197,14 +207,15 @@ export class Rink3D {
       this.camLook.copy(look);
       this.snapped = true;
     } else {
-      const k = 1 - Math.exp(-dt * 5);
-      this.camPos.lerp(pos, k);
-      this.camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
+      // En pivotant, la caméra suit de près (sinon elle couperait à travers le joueur).
+      const turning = Math.abs(input.yaw - this.yaw) > 0.02;
+      this.camPos.lerp(pos, turning ? 1 : 1 - Math.exp(-dt * 5));
+      this.camLook.lerp(look, turning ? 1 : 1 - Math.exp(-dt * 3.5));
     }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
-    // Le joueur coaché disparaît en vue « dans ses yeux ».
-    for (const m of this.players.values()) if (m.focus) m.group.visible = c.back > 1;
+    // Vue « dans ses yeux » : on ne voit plus que ses bras et sa crosse.
+    for (const m of this.players.values()) if (m.focus) m.setFirstPerson(c.back < 1);
   }
 
   private updateTrace(trace: readonly Vec2[]) {
@@ -288,6 +299,7 @@ export class Rink3D {
 
 const SKIN = '#f1c7a3';
 const PANTS = '#1d2533';
+const STICK_SHAFT = '#26282c';
 const sharedGeo = {
   leg: new THREE.CylinderGeometry(0.075, 0.065, 0.5, 8),
   skate: new THREE.BoxGeometry(0.3, 0.08, 0.1),
@@ -295,9 +307,10 @@ const sharedGeo = {
   torso: new THREE.CylinderGeometry(0.24, 0.2, 0.5, 12),
   head: new THREE.SphereGeometry(0.12, 14, 10),
   helmet: new THREE.SphereGeometry(0.135, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-  arm: new THREE.CylinderGeometry(0.055, 0.05, 1, 6),
-  stick: new THREE.CylinderGeometry(0.02, 0.02, 1, 5),
-  blade: new THREE.BoxGeometry(0.3, 0.07, 0.03),
+  arm: new THREE.CylinderGeometry(0.06, 0.055, 1, 8),
+  glove: new THREE.BoxGeometry(0.13, 0.11, 0.13),
+  stick: new THREE.CylinderGeometry(0.03, 0.03, 1, 8),
+  blade: new THREE.BoxGeometry(0.34, 0.09, 0.04),
   shadow: new THREE.CircleGeometry(0.38, 16),
   ring: new THREE.RingGeometry(0.42, 0.55, 28),
   pad: new THREE.BoxGeometry(0.16, 0.55, 0.16),
@@ -312,9 +325,13 @@ const shadowMat = new THREE.MeshBasicMaterial({
 class PlayerMesh {
   readonly group = new THREE.Group();
   private body = new THREE.Group();
+  /** Bras, gants et crosse : restent visibles en vue « dans mes yeux ». */
+  private gear = new THREE.Group();
   private stick: THREE.Mesh;
   private blade: THREE.Mesh;
-  private arm: THREE.Mesh;
+  private arms: THREE.Mesh[] = [];
+  private gloves: THREE.Mesh[] = [];
+  private tag?: THREE.Sprite;
   private legs: THREE.Mesh[] = [];
   private phase = Math.random() * 6;
 
@@ -329,14 +346,15 @@ class PlayerMesh {
     const dark = new THREE.MeshLambertMaterial({ color: c.dark });
     const pants = new THREE.MeshLambertMaterial({ color: PANTS });
     const skin = new THREE.MeshLambertMaterial({ color: SKIN });
-    const stickMat = new THREE.MeshLambertMaterial({ color: STICK_COLOR });
+    const shaftMat = new THREE.MeshLambertMaterial({ color: STICK_SHAFT });
+    const bladeMat = new THREE.MeshLambertMaterial({ color: STICK_COLOR });
     const w = goalie ? 1.35 : 1;
 
     const shadow = new THREE.Mesh(sharedGeo.shadow, shadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.01;
     shadow.scale.setScalar(w);
-    this.group.add(shadow);
+    this.body.add(shadow);
     if (focus) {
       const ring = new THREE.Mesh(
         sharedGeo.ring,
@@ -377,30 +395,44 @@ class PlayerMesh {
     helmet.position.y = 1.37;
     this.body.add(helmet);
 
-    this.arm = new THREE.Mesh(sharedGeo.arm, jersey);
-    this.stick = new THREE.Mesh(sharedGeo.stick, stickMat);
-    this.blade = new THREE.Mesh(sharedGeo.blade, stickMat);
-    this.group.add(this.body, this.arm, this.stick, this.blade);
+    // Deux bras en deux morceaux (bras + avant-bras) et deux gants sur le manche.
+    for (let i = 0; i < 4; i++) {
+      const a = new THREE.Mesh(sharedGeo.arm, jersey);
+      this.arms.push(a);
+      this.gear.add(a);
+    }
+    for (let i = 0; i < 2; i++) {
+      const g = new THREE.Mesh(sharedGeo.glove, dark);
+      this.gloves.push(g);
+      this.gear.add(g);
+    }
+    this.stick = new THREE.Mesh(sharedGeo.stick, shaftMat);
+    this.blade = new THREE.Mesh(sharedGeo.blade, bladeMat);
+    this.gear.add(this.stick, this.blade);
+    // Le corps tourne avec le joueur ; les bras et la crosse sont placés en coordonnées du monde.
+    this.group.add(this.body);
+    this.group.add(this.gear);
 
     if (!focus) {
-      const tag = labelSprite(label, c.fill);
-      tag.position.y = 1.85;
-      this.group.add(tag);
+      this.tag = labelSprite(label, c.fill);
+      this.tag.position.y = 1.85;
+      this.group.add(this.tag);
     }
   }
 
-  update(pf: PlayerFrame, carrying: boolean) {
+  /** Vue « dans mes yeux » : on cache le corps, on garde les bras et la crosse. */
+  setFirstPerson(on: boolean) {
+    this.body.visible = !on;
+    // Vus de si près, les bras cacheraient tout : on garde avant-bras, gants et crosse.
+    this.arms[0]!.visible = this.arms[2]!.visible = !on;
+    this.group.children.forEach((o) => {
+      if (o !== this.body && o !== this.gear) o.visible = !on;
+    });
+  }
+
+  update(pf: PlayerFrame) {
     this.place(pf.pos, pf.facing, pf.moving);
-    // Crosse : des mains (hauteur des hanches) à la palette (sur la glace).
-    const hand = at(pf.stick.hand, 0.85);
-    const blade = at(pf.stick.blade, 0.04);
-    setBetween(this.stick, hand, blade);
-    this.blade.position.copy(blade);
-    this.blade.rotation.set(0, -Math.atan2(blade.z - hand.z, blade.x - hand.x) + Math.PI / 2, 0);
-    const shoulder = at(pf.pos, 1.15);
-    setBetween(this.arm, shoulder, hand);
-    this.arm.visible = this.stick.visible = this.blade.visible = true;
-    void carrying;
+    this.pose(pf.pos, pf.facing, pf.stick.hand, pf.stick.blade);
   }
 
   /** Figurant : pas de crosse calculée par le moteur, on la pose devant lui. */
@@ -408,18 +440,47 @@ class PlayerMesh {
     this.place(pos, facing, moving);
     const f = { x: Math.cos(facing), y: Math.sin(facing) };
     const side = { x: -f.y, y: f.x };
-    const hand = at(
+    this.pose(
+      pos,
+      facing,
       { x: pos.x + f.x * 0.25 + side.x * 0.2, y: pos.y + f.y * 0.25 + side.y * 0.2 },
-      0.85,
-    );
-    const blade = at(
       { x: pos.x + f.x * 1.1 + side.x * 0.35, y: pos.y + f.y * 1.1 + side.y * 0.35 },
-      0.04,
     );
-    setBetween(this.stick, hand, blade);
+  }
+
+  /** Crosse tenue à deux mains : main du haut au bout du manche, main du bas un tiers plus loin. */
+  private pose(pos: Vec2, facing: number, hand2: Vec2, blade2: Vec2) {
+    // Tout est relatif au groupe (placé sur le joueur).
+    const rel = (p: Vec2, h: number) => new THREE.Vector3(p.x - pos.x, h, p.y - pos.y);
+    const top = rel(hand2, 0.9);
+    const blade = rel(blade2, 0.05);
+    const shaft = new THREE.Vector3().subVectors(blade, top);
+    const butt = top.clone().addScaledVector(shaft, -0.08);
+    const low = top.clone().addScaledVector(shaft, 0.32);
+    setBetween(this.stick, butt, blade);
     this.blade.position.copy(blade);
-    this.blade.rotation.set(0, -facing + Math.PI / 2, 0);
-    setBetween(this.arm, at(pos, 1.15), hand);
+    this.blade.rotation.set(0, -Math.atan2(shaft.z, shaft.x) + Math.PI / 2, 0);
+    this.gloves[0]!.position.copy(top);
+    this.gloves[1]!.position.copy(low);
+
+    // Épaules de part et d'autre du buste ; chaque main prend l'épaule la plus proche.
+    const sx = -Math.sin(facing) * 0.22;
+    const sz = Math.cos(facing) * 0.22;
+    const s1 = new THREE.Vector3(sx, 1.18, sz);
+    const s2 = new THREE.Vector3(-sx, 1.18, -sz);
+    const [forTop, forLow] = s1.distanceTo(top) <= s2.distanceTo(top) ? [s1, s2] : [s2, s1];
+    this.limb(0, forTop, top);
+    this.limb(2, forLow, low);
+  }
+
+  /** Bras en deux morceaux, coude un peu vers l'extérieur et vers le bas. */
+  private limb(i: number, shoulder: THREE.Vector3, hand: THREE.Vector3) {
+    const mid = shoulder.clone().lerp(hand, 0.5);
+    const out = new THREE.Vector3(shoulder.x, 0, shoulder.z).normalize().multiplyScalar(0.12);
+    mid.add(out);
+    mid.y -= 0.08;
+    setBetween(this.arms[i]!, shoulder, mid);
+    setBetween(this.arms[i + 1]!, mid, hand);
   }
 
   private place(pos: Vec2, facing: number, moving: boolean) {

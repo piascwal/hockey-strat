@@ -35,6 +35,8 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
   const [round, setRound] = useState(0);
   const [eyes, setEyes] = useState(false);
   const [trace, setTrace] = useState<Vec2[]>([]);
+  /** Regard tourné avant de choisir (radians, + = droite). Revient devant après chaque choix. */
+  const [yaw, setYaw] = useState(0);
 
   const path = useMemo(() => walkTree(TREE, choiceIds), [choiceIds]);
   const timeline = useMemo(() => compileScenario(path.scenario), [path]);
@@ -88,6 +90,7 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
 
   const choose = (c: PlayChoice) => {
     setTrace([]);
+    setYaw(0);
     setChoiceIds((ids) => [...ids, c.id]);
   };
   const start = () => {
@@ -140,6 +143,7 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
           surface={timeline.surface}
           lookTo={lookTo}
           eyes={eyes}
+          yaw={yaw}
           trace={trace}
           choices={choices}
           me={me?.pos}
@@ -155,7 +159,10 @@ export default function Play3DScreen({ onBack }: { onBack(): void }) {
           roster={timeline.roster}
           surfaceSize={timeline.surface}
           lookTo={lookTo}
+          yaw={yaw}
         />
+
+        {phase === 'choosing' && <LookBar yaw={yaw} onYaw={setYaw} />}
 
         {phase === 'choosing' ? (
           <div className="caption prompt">
@@ -244,6 +251,7 @@ interface StageProps {
   surface: ReturnType<typeof compileScenario>['surface'];
   lookTo: Vec2;
   eyes: boolean;
+  yaw: number;
   trace: readonly Vec2[];
   choices: readonly PlayChoice[];
   me?: Vec2;
@@ -291,6 +299,7 @@ function Stage(props: StageProps) {
           camera: p.eyes ? CAMERA_EYES : p.choices.length ? CAMERA_CHOOSE : CAMERA_BEHIND,
           trace: p.trace,
           hints,
+          yaw: p.yaw,
         },
         now,
       );
@@ -408,7 +417,9 @@ function placeBubbles(
     const l = Math.hypot(dx, dy) || 1;
     const k = Math.min(l, BUBBLE_REACH);
     const s = rink.project({ x: me.x + (dx / l) * k, y: me.y + (dy / l) * k }, 0.4, size.w, size.h);
-    return s ?? { x: size.w / 2, y: size.h * 0.85 };
+    // Une option hors de l'écran (on regarde ailleurs) : sa bulle est cachée.
+    const off = !s || s.x < -20 || s.x > size.w + 20 || s.y < 40 || s.y > size.h + 20;
+    return { x: s?.x ?? 0, y: s?.y ?? 0, off };
   });
   // Écarte les bulles trop proches à l'écran (et du joueur, qu'on doit continuer à voir).
   const self = rink.project(me, 0.9, size.w, size.h);
@@ -447,6 +458,7 @@ function placeBubbles(
   pts.forEach((pt, i) => {
     const el = els[i];
     if (!el) return;
+    el.style.visibility = pt.off ? 'hidden' : 'visible';
     const half = el.offsetWidth / 2 + 4;
     const x = Math.max(half, Math.min(size.w - half, pt.x));
     const y = Math.max(120, Math.min(size.h - 130, pt.y));
@@ -539,6 +551,56 @@ export function pickChoice(trace: readonly Vec2[], choices: readonly PlayChoice[
   return bestDiff < (55 * Math.PI) / 180 ? best : null;
 }
 
+/* ---------------------------------------------------------------- regarder autour */
+
+const LOOK_STEP = Math.PI / 3;
+const LOOK_MAX = (5 * Math.PI) / 6;
+
+/**
+ * Avant de choisir, l'enfant peut tourner la tête : à gauche, à droite, jusqu'à regarder
+ * derrière (le coup d'œil par-dessus l'épaule), puis revenir devant.
+ */
+function LookBar({ yaw, onYaw }: { yaw: number; onYaw(y: number): void }) {
+  const turn = (d: number) => onYaw(Math.max(-LOOK_MAX, Math.min(LOOK_MAX, yaw + d * LOOK_STEP)));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') turn(-1);
+      if (e.key === 'ArrowRight') turn(1);
+      if (e.key === 'ArrowUp') onYaw(0);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return (
+    <div className="p3d-look" aria-label="Regarder autour">
+      <button
+        onClick={() => turn(-1)}
+        disabled={yaw <= -LOOK_MAX + 1e-6}
+        aria-label="Regarder à gauche"
+      >
+        <Icon name="arrow-left" size={22} />
+        <span>Gauche</span>
+      </button>
+      <button
+        className={yaw === 0 ? 'on' : ''}
+        onClick={() => onYaw(0)}
+        aria-label="Regarder devant"
+      >
+        <Icon name="eye" size={20} />
+        <span>Devant</span>
+      </button>
+      <button
+        onClick={() => turn(1)}
+        disabled={yaw >= LOOK_MAX - 1e-6}
+        aria-label="Regarder à droite"
+      >
+        <span>Droite</span>
+        <Icon name="arrow-right" size={22} />
+      </button>
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- mini-carte */
 
 /** La vue d'en haut, en petit : on garde le lien entre ce qu'on voit et le schéma. */
@@ -548,12 +610,14 @@ function MiniMap({
   roster,
   surfaceSize,
   lookTo,
+  yaw,
 }: {
   frame: Frame;
   extras: readonly ExtraFrame[];
   roster: StageProps['roster'];
   surfaceSize: { length: number; width: number; cornerRadius: number };
   lookTo: Vec2;
+  yaw: number;
 }) {
   const W = 150;
   const s = W / surfaceSize.length;
@@ -561,7 +625,7 @@ function MiniMap({
   const me = frame.players.me;
   const cone = me
     ? (() => {
-        const a = Math.atan2(lookTo.y - me.pos.y, lookTo.x - me.pos.x);
+        const a = Math.atan2(lookTo.y - me.pos.y, lookTo.x - me.pos.x) + yaw;
         const half = (41 * Math.PI) / 180;
         const r = 22;
         const p = (d: number) =>
