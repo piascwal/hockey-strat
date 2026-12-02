@@ -15,6 +15,7 @@ import { Sheet } from '../shared/ui/Sheet';
 import { Icon, type IconName } from '../shared/ui/Icon';
 import { ToastHost, toast } from '../shared/ui/Toast';
 import { DiscardGuardHost, confirmDiscard } from '../features/editor/guard';
+import { saveViewMode } from '../features/play3d/viewMode';
 
 type Route =
   | { name: 'board' }
@@ -27,7 +28,12 @@ type Route =
 
 /** Navigation volontairement simple (pas de routeur) : quelques écrans plein écran. */
 export function App() {
-  const [route, setRoute] = useState<Route>({ name: 'board' });
+  const [route, setRoute] = useState<Route>(() => {
+    // Ancien lien de l'essai 3D : on ouvre « Jouer l'action » en vue 3D.
+    if (location.hash !== '#vue-3d') return { name: 'board' };
+    saveViewMode('behind');
+    return { name: 'play' };
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const toBoard = () => setRoute({ name: 'board' });
 

@@ -1381,3 +1381,58 @@ select {
   color: var(--ok);
   margin-bottom: 4px;
 }
+
+/* Choix de vue en lecture : Dessus / Derrière / Mes yeux (vue 3D dans features/play3d). */
+.view-switch {
+  display: flex;
+  gap: 2px;
+  background: rgba(15, 39, 68, 0.9);
+  border-radius: 12px;
+  padding: 3px;
+}
+.view-switch button {
+  height: 38px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #fff;
+  font-weight: 800;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.view-switch button.on {
+  background: #ffc531;
+  color: #10233d;
+}
+.view-switch.floating-view {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 6;
+}
+@media (max-width: 420px) {
+  .view-switch span {
+    display: none;
+  }
+  .view-switch button {
+    padding: 0 11px;
+  }
+}
+.board-3d {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.board-3d-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-on-dark);
+  background: #1c2b44;
+}
