@@ -32,7 +32,9 @@ type Route =
 /** Navigation volontairement simple (pas de routeur) : quelques écrans plein écran. */
 export function App() {
   const [route, setRoute] = useState<Route>(() =>
-    location.hash === '#vue-3d' ? { name: 'play3d' } : { name: 'board' },
+    location.hash === '#vue-3d' || import.meta.env.VITE_START_3D === '1'
+      ? { name: 'play3d' }
+      : { name: 'board' },
   );
   const [menuOpen, setMenuOpen] = useState(false);
   const toBoard = () => setRoute({ name: 'board' });
