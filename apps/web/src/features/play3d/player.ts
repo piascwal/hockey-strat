@@ -10,11 +10,11 @@ import { FOCUS_COLOR, TEAM_COLORS } from '../board/colors';
  * Repère du corps : x = vers l'avant, y = haut, z = côté droit.
  */
 
-const SKIN = '#f1c7a3';
-const STICK_SHAFT = '#202226';
-const WHITE = '#f6f7f9';
+export const SKIN = '#f1c7a3';
+export const STICK_SHAFT = '#202226';
+export const WHITE = '#f6f7f9';
 
-const geo = {
+export const geo = {
   limb: new THREE.CylinderGeometry(1, 1, 1, 10),
   joint: new THREE.SphereGeometry(1, 12, 10),
   boot: new THREE.BoxGeometry(0.27, 0.12, 0.105),
@@ -67,7 +67,7 @@ const pantsGeo = (() => {
 const bandGeo = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true);
 
 const mats = new Map<string, THREE.Material>();
-function mat(
+export function mat(
   color: string,
   rough = 0.65,
   extra: Partial<THREE.MeshStandardMaterialParameters> = {},
@@ -81,8 +81,8 @@ function mat(
   return m;
 }
 
-const ringMat = new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, side: THREE.DoubleSide });
-const shadowMat = new THREE.MeshBasicMaterial({
+export const ringMat = new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, side: THREE.DoubleSide });
+export const shadowMat = new THREE.MeshBasicMaterial({
   color: '#0b1a2c',
   transparent: true,
   opacity: 0.22,
@@ -441,7 +441,7 @@ export function labelSprite(text: string, color: string): THREE.Sprite {
 
 /** Numéro dans le dos du maillot (blanc cerné, comme les vrais). */
 const numberCache = new Map<string, THREE.Material>();
-function numberMaterial(text: string): THREE.Material {
+export function numberMaterial(text: string): THREE.Material {
   let m = numberCache.get(text);
   if (!m) {
     const c = document.createElement('canvas');

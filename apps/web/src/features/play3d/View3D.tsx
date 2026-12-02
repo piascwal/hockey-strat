@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Frame, PlayChoice, Vec2, compileScenario } from '@hockey-strat/engine';
+import type { Frame, Marker, PlayChoice, Vec2, compileScenario } from '@hockey-strat/engine';
 import { Icon, resolveIcon } from '../../shared/ui/Icon';
 import { FOCUS_COLOR, TEAM_COLORS } from '../board/colors';
 import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D } from './scene';
+import { loadRig } from './rig';
 import type { ExtraFrame } from './crowd';
 import type { View3DMode } from './viewMode';
 import './play3d.css';
@@ -33,8 +34,11 @@ export interface View3DProps {
   resetKey?: number;
   /** Zones de crosse et de feinte sur la glace (Ardoise, réglage de la roue crantée). */
   reach?: 'opponents' | 'all' | 'none';
+  /** Plots de la stratégie. */
+  markers?: readonly Marker[];
 }
 
+const NO_MARKERS: readonly Marker[] = [];
 const NO_EXTRAS: readonly ExtraFrame[] = [];
 const NO_CHOICES: readonly PlayChoice[] = [];
 
@@ -49,6 +53,7 @@ export default function View3D({
   onOpenTop,
   resetKey = 0,
   reach = 'none',
+  markers = NO_MARKERS,
 }: View3DProps) {
   const [yaw, setYaw] = useState(0);
   const choiceKey = choices.map((c) => c.id).join('|');
@@ -104,6 +109,7 @@ export default function View3D({
         me={focus?.pos}
         resetKey={resetKey}
         reach={reach}
+        markers={markers}
         onYaw={setYaw}
         onChoose={(c) => onChoose?.(c)}
         onTap={() => onTap?.()}
@@ -121,6 +127,7 @@ export default function View3D({
         focusId={focusId}
         lookTo={lookTo}
         yaw={yaw}
+        markers={markers}
         onOpen={() => onOpenTop?.()}
       />
     </div>
@@ -140,6 +147,7 @@ interface StageProps {
   me?: Vec2;
   resetKey: number;
   reach: 'opponents' | 'all' | 'none';
+  markers: readonly Marker[];
   onYaw(y: number): void;
   onChoose(c: PlayChoice): void;
   onTap(): void;
@@ -164,41 +172,54 @@ function Stage(props: StageProps) {
   useEffect(() => {
     const canvas = canvasRef.current!;
     const host = hostRef.current!;
-    const rink = new Rink3D(canvas, props.surface, props.roster);
-    rinkRef.current = rink;
-    const ro = new ResizeObserver(() => {
-      const r = host.getBoundingClientRect();
-      sizeRef.current = { w: r.width, h: r.height };
-      rink.resize(r.width, r.height);
+    let stop = () => {};
+    let cancelled = false;
+    // Le corps articulé se charge une fois (≈ 180 Ko) ; sans lui, joueurs simples.
+    void loadRig().then((rig) => {
+      if (!cancelled) stop = start(rig);
     });
-    ro.observe(host);
-    let raf = 0;
-    const loop = (now: number) => {
-      const p = propsRef.current;
-      const hints = p.choices.map((c) => c.at);
-      rink.render(
-        {
-          frame: p.frame,
-          extras: p.extras,
-          lookTo: p.lookTo,
-          camera: p.eyes ? CAMERA_EYES : p.choices.length ? CAMERA_CHOOSE : CAMERA_BEHIND,
-          hints,
-          yaw: p.yaw,
-          focusId: p.focusId,
-          reach: p.reach,
-        },
-        now,
-      );
-      placeBubbles(rink, p, bubbleRefs.current, sizeRef.current);
-      placeEdgeMarkers(rink, p, markerRefs.current, sizeRef.current);
+    const start = (rig: Awaited<ReturnType<typeof loadRig>>) => {
+      const rink = new Rink3D(canvas, props.surface, props.roster, rig);
+      rinkRef.current = rink;
+      const ro = new ResizeObserver(() => {
+        const r = host.getBoundingClientRect();
+        sizeRef.current = { w: r.width, h: r.height };
+        rink.resize(r.width, r.height);
+      });
+      ro.observe(host);
+      let raf = 0;
+      const loop = (now: number) => {
+        const p = propsRef.current;
+        const hints = p.choices.map((c) => c.at);
+        rink.render(
+          {
+            frame: p.frame,
+            extras: p.extras,
+            lookTo: p.lookTo,
+            camera: p.eyes ? CAMERA_EYES : p.choices.length ? CAMERA_CHOOSE : CAMERA_BEHIND,
+            hints,
+            yaw: p.yaw,
+            focusId: p.focusId,
+            reach: p.reach,
+            markers: p.markers,
+          },
+          now,
+        );
+        placeBubbles(rink, p, bubbleRefs.current, sizeRef.current);
+        placeEdgeMarkers(rink, p, markerRefs.current, sizeRef.current);
+        raf = requestAnimationFrame(loop);
+      };
       raf = requestAnimationFrame(loop);
+      return () => {
+        cancelAnimationFrame(raf);
+        ro.disconnect();
+        rink.dispose();
+        rinkRef.current = null;
+      };
     };
-    raf = requestAnimationFrame(loop);
     return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-      rink.dispose();
-      rinkRef.current = null;
+      cancelled = true;
+      stop();
     };
     // Une seule scène pour la durée de l'écran (même patinoire, mêmes joueurs).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -413,8 +434,10 @@ function MiniMap({
   focusId,
   lookTo,
   yaw,
+  markers,
   onOpen,
 }: {
+  markers: readonly Marker[];
   frame: Frame;
   extras: readonly ExtraFrame[];
   roster: StageProps['roster'];
@@ -469,6 +492,13 @@ function MiniMap({
           strokeWidth={1.2}
         />
         {cone && <polygon points={cone} fill="rgba(255,197,49,0.25)" />}
+        {markers.map((m) => (
+          <polygon
+            key={m.id}
+            points={`${m.pos.x * s},${m.pos.y * s - 2.4} ${m.pos.x * s - 2},${m.pos.y * s + 1.6} ${m.pos.x * s + 2},${m.pos.y * s + 1.6}`}
+            fill="#ff6a00"
+          />
+        ))}
         {dots.map((d) => (
           <circle
             key={d.id}

@@ -222,6 +222,7 @@ export function PlayRunner({
                 onTap={() => phase !== 'choosing' && playback.toggle()}
                 onOpenTop={() => setViewMode('top')}
                 resetKey={round}
+                markers={path.scenario.markers}
               />
             </Suspense>
           </div>

@@ -1,0 +1,5 @@
+hockeyeur.glb
+  Corps articulé : « Superhero Male » du Universal Base Characters Kit (version Standard gratuite),
+  par Quaternius — https://quaternius.com — licence CC0 1.0 (domaine public).
+  Allégé pour le web (textures retirées, sommets compressés). L'équipement de hockey
+  (casque, maillot, culotte, gants, patins, crosse) et les couleurs sont ajoutés par l'application.

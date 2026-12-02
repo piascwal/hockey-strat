@@ -8,9 +8,10 @@ import type {
   SurfaceSpec,
   Vec2,
 } from '@hockey-strat/engine';
-import { STICK } from '@hockey-strat/engine';
+import { STICK, type Marker } from '@hockey-strat/engine';
 import { FOCUS_COLOR } from '../board/colors';
 import { PlayerMesh, ReachZone3D } from './player';
+import { RiggedPlayer, type Player3D, type RigTemplate } from './rig';
 import type { ExtraFrame } from './crowd';
 
 /**
@@ -47,6 +48,8 @@ export interface SceneInput {
   reach?: 'opponents' | 'all' | 'none';
   /** Directions proposées (petites flèches au sol) pendant un choix. */
   hints: readonly Vec2[];
+  /** Plots posés sur la glace (exercices, stratégies). */
+  markers?: readonly Marker[];
   /** Regard tourné par l'enfant (radians, + = vers la droite du joueur). */
   yaw: number;
 }
@@ -55,7 +58,8 @@ export class Rink3D {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
-  private players = new Map<string, PlayerMesh>();
+  private players = new Map<string, Player3D>();
+  private cones = new Map<string, THREE.Group>();
   private zones = new Map<string, { zone: ReachZone3D; team: RosterEntry['team'] }>();
   private puck: THREE.Group;
   private hintGroup = new THREE.Group();
@@ -72,6 +76,8 @@ export class Rink3D {
     canvas: HTMLCanvasElement,
     private surface: SurfaceSpec,
     roster: readonly RosterEntry[],
+    /** Corps articulé chargé (sinon joueurs simples). */
+    private rig: RigTemplate | null = null,
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -91,7 +97,7 @@ export class Rink3D {
     for (const g of surface.goals) this.scene.add(buildGoal(g));
 
     for (const r of roster) {
-      const m = new PlayerMesh(r.team, r.label, r.role === 'goalie');
+      const m = this.makePlayer(r.team, r.label, r.role === 'goalie');
       this.players.set(r.id, m);
       this.scene.add(m.group);
       const zone = new ReachZone3D(r.team, r.reach, STICK.dekeMargin);
@@ -150,7 +156,7 @@ export class Rink3D {
     for (const e of input.extras) {
       let m = this.players.get(e.id);
       if (!m) {
-        m = new PlayerMesh(e.team, e.label, e.goalie);
+        m = this.makePlayer(e.team, e.label, !!e.goalie);
         this.players.set(e.id, m);
         this.scene.add(m.group);
       }
@@ -163,6 +169,7 @@ export class Rink3D {
       this.puck.position.copy(at(frame.puck.pos, 0.02 + air));
     } else this.puck.visible = false;
 
+    this.syncCones(input.markers ?? []);
     this.updateHints(input.hints, frame);
     this.updateCamera(input, dt);
     this.renderer.render(this.scene, this.camera);
@@ -292,6 +299,33 @@ export class Rink3D {
     return { x: behind ? -n.x : n.x, y: behind ? -n.y : n.y, behind };
   }
 
+  private makePlayer(team: RosterEntry['team'], label: string, goalie: boolean): Player3D {
+    return this.rig
+      ? new RiggedPlayer(this.rig, team, label, goalie)
+      : new PlayerMesh(team, label, goalie);
+  }
+
+  /** Plots : créés, déplacés ou retirés pour suivre la stratégie. */
+  private syncCones(markers: readonly Marker[]) {
+    const seen = new Set<string>();
+    for (const m of markers) {
+      seen.add(m.id);
+      let c = this.cones.get(m.id);
+      if (!c) {
+        c = buildCone();
+        this.cones.set(m.id, c);
+        this.scene.add(c);
+      }
+      c.position.copy(at(m.pos, 0));
+    }
+    for (const [id, c] of this.cones) {
+      if (!seen.has(id)) {
+        this.scene.remove(c);
+        this.cones.delete(id);
+      }
+    }
+  }
+
   dispose() {
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -303,6 +337,46 @@ export class Rink3D {
     this.iceTexture.dispose();
     this.renderer.dispose();
   }
+}
+
+/* ---------------------------------------------------------------- plots */
+
+let coneParts: { geo: THREE.BufferGeometry[]; mat: THREE.Material[] } | null = null;
+/** Plot d'entraînement orange à bande blanche, sur sa base carrée (un peu grand pour se voir). */
+function buildCone(): THREE.Group {
+  if (!coneParts) {
+    coneParts = {
+      geo: [
+        new THREE.BoxGeometry(0.34, 0.03, 0.34),
+        new THREE.CylinderGeometry(0.025, 0.13, 0.42, 20),
+        new THREE.CylinderGeometry(0.058, 0.082, 0.09, 20, 1, true),
+      ],
+      mat: [
+        new THREE.MeshStandardMaterial({ color: '#ff6a00', roughness: 0.55 }),
+        new THREE.MeshStandardMaterial({
+          color: '#ffffff',
+          roughness: 0.4,
+          side: THREE.DoubleSide,
+        }),
+      ],
+    };
+  }
+  const [baseG, bodyG, bandG] = coneParts.geo as [
+    THREE.BufferGeometry,
+    THREE.BufferGeometry,
+    THREE.BufferGeometry,
+  ];
+  const [orange, white] = coneParts.mat as [THREE.Material, THREE.Material];
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(baseG, orange);
+  base.position.y = 0.015;
+  const body = new THREE.Mesh(bodyG, orange);
+  body.position.y = 0.24;
+  const band = new THREE.Mesh(bandG, white);
+  band.position.y = 0.25;
+  band.scale.setScalar(1.02);
+  g.add(base, body, band);
+  return g;
 }
 
 /* ---------------------------------------------------------------- joueurs */

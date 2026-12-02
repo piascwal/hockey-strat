@@ -225,6 +225,7 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
                 frame={frame}
                 mode={viewMode}
                 reach={prefs.reach}
+                markers={doc.markers}
                 onTap={() => playback.toggle()}
                 onOpenTop={() => setViewMode('top')}
               />
