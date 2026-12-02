@@ -1,0 +1,132 @@
+/* Prototype « vue joueur » en 3D (tout est dans features/play3d). */
+.p3d .board-wrap {
+  background: #0d1a2e;
+  overflow: hidden;
+}
+.p3d-badge {
+  font-size: 11px;
+  font-weight: 800;
+  background: #ffc531;
+  color: #10233d;
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+.p3d-stage {
+  position: absolute;
+  inset: 0;
+}
+.p3d-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.p3d-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #fff;
+  will-change: transform;
+  z-index: 3;
+}
+.p3d-bubble-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: rgba(15, 39, 68, 0.88);
+  border: 3px solid #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  animation: p3d-pulse 1.4s ease-in-out infinite;
+}
+.p3d-bubble-label {
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(15, 39, 68, 0.88);
+  border-radius: 8px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.p3d-bubble:active .p3d-bubble-icon {
+  background: #ffc531;
+  color: #10233d;
+}
+@keyframes p3d-pulse {
+  50% {
+    transform: scale(1.08);
+  }
+}
+.p3d-minimap {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.p3d-intro {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(13, 26, 46, 0.45);
+  padding: 16px;
+}
+.p3d-intro-card {
+  background: var(--panel);
+  color: var(--text);
+  border-radius: 16px;
+  padding: 16px;
+  max-width: 360px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+.p3d-intro-card p {
+  margin: 8px 0;
+  font-size: 15px;
+}
+.p3d-intro-title {
+  font-weight: 800;
+  font-size: 19px;
+}
+.p3d-intro-card .btn {
+  width: 100%;
+  margin-top: 6px;
+}
+.p3d .caption {
+  z-index: 3;
+}
+.p3d-edge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  padding: 2px 8px 2px 4px;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.p3d-edge-arrow {
+  display: inline-block;
+  font-size: 12px;
+}
