@@ -316,16 +316,18 @@ export class PlayerMesh {
     const rel = (p: Vec2, h: number) => new THREE.Vector3(p.x - pos.x, h, p.y - pos.y);
     const top = rel(hand2, 0.92);
     const bladePos = rel(blade2, 0.04);
-    const shaft = new THREE.Vector3().subVectors(bladePos, top);
+    // Palette dans le prolongement du manche (vu d'en haut), le manche fixé au talon.
+    const flat = new THREE.Vector3(bladePos.x - top.x, 0, bladePos.z - top.z).normalize();
+    const heel = bladePos.clone().addScaledVector(flat, -0.15 * this.blade.scale.x);
+    const shaft = new THREE.Vector3().subVectors(heel, top);
     const butt = top.clone().addScaledVector(shaft, -0.1);
     const low = top.clone().addScaledVector(shaft, 0.33);
-    setBetween(this.shaft, butt, bladePos);
+    setBetween(this.shaft, butt, heel);
     const knob = this.stick.getObjectByName('knob')!;
     setBetween(knob, butt, butt.clone().addScaledVector(shaft, 0.06));
     knob.scale.set(1, 1, 1);
     this.blade.position.copy(bladePos);
-    // Palette à plat sur la glace, perpendiculaire au manche, côté avant du joueur.
-    this.blade.rotation.set(0, -Math.atan2(shaft.z, shaft.x) + Math.PI / 2, 0);
+    this.blade.rotation.set(0, -Math.atan2(flat.z, flat.x), 0);
     this.hands[0]!.position.copy(top);
     this.hands[1]!.position.copy(low);
     for (const h of this.hands) h.rotation.set(0, -facing, 0);

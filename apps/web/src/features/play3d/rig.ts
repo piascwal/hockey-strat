@@ -639,6 +639,9 @@ function twoBone(
   aim(b, c, ikT);
 }
 
+/** Demi-longueur de la palette (le talon est à cette distance du point de jeu). */
+const BLADE_HALF = 0.15;
+
 /* ---------------------------------------------------------------- joueur */
 
 export class RiggedPlayer implements Player3D {
@@ -921,13 +924,17 @@ export class RiggedPlayer implements Player3D {
     // Crosse en repère du groupe.
     const gTop = g.worldToLocal(grip.clone());
     const gBlade = g.worldToLocal(bladePos.clone());
-    const d = new THREE.Vector3().subVectors(gBlade, gTop);
+    // Palette dans le prolongement du manche (vu d'en haut), le manche fixé au talon ;
+    // le palet se joue au milieu de la palette (point donné par le moteur).
+    const flat = new THREE.Vector3(gBlade.x - gTop.x, 0, gBlade.z - gTop.z).normalize();
+    const heel = gBlade.clone().addScaledVector(flat, -BLADE_HALF * this.blade.scale.x);
+    const d = new THREE.Vector3().subVectors(heel, gTop);
     const butt = gTop.clone().addScaledVector(d, -0.08);
-    setBetween(this.shaft, butt, gBlade);
+    setBetween(this.shaft, butt, heel);
     setBetween(this.knob, butt, butt.clone().addScaledVector(d, 0.05));
     this.knob.scale.set(1, 1, 1);
     this.blade.position.copy(gBlade);
-    this.blade.rotation.set(0, -Math.atan2(d.z, d.x) + Math.PI / 2, 0);
+    this.blade.rotation.set(0, -Math.atan2(flat.z, flat.x), 0);
   }
 
   /** Bras vers une prise : le centre du gant (et non le poignet) vient sur la cible. */
