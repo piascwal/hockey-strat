@@ -1019,6 +1019,42 @@ select {
   justify-content: center;
   flex-wrap: wrap;
 }
+/* « La suite » : en match, l'action continue (palet perdu → repli, récupéré → contre-attaque…). */
+.play-follow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.play-follow-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.play-follow-text small {
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.play-follow-go {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
 /* « Action suivante » : bouton pleine largeur, on enchaîne naturellement. */
 .play-actions .play-next {
   flex: 1 0 100%;

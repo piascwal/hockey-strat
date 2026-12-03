@@ -6,6 +6,7 @@ import {
   playStars,
   walkTree,
   type PlayChoice,
+  type PlayEnding,
   type PlayTree,
 } from '@hockey-strat/engine';
 import { Board } from '../board/Board';
@@ -44,10 +45,16 @@ export function PlayRunner({
   tree,
   onExit,
   queue,
+  followUp,
+  chainLength = 0,
 }: {
   tree: PlayTree;
   onExit(): void;
   queue?: PlayQueue;
+  /** La suite en match selon la fin obtenue (palet perdu → repli défensif…). */
+  followUp?(ending: PlayEnding): { tree: PlayTree; title: string; go(): void } | undefined;
+  /** Nombre de suites déjà enchaînées depuis l'action de départ. */
+  chainLength?: number;
 }) {
   const [choiceIds, setChoiceIds] = useState<string[]>([]);
   const [phase, setPhase] = useState<Phase>('playing');
@@ -124,6 +131,7 @@ export function PlayRunner({
   const from = actor?.pos ?? frame.puck?.pos ?? { x: 0, y: 0 };
   const ending = node.ending;
   const stars = playStars(path);
+  const next = ending && phase === 'ended' ? followUp?.(ending) : undefined;
 
   // Au moment du choix, on cadre l'action (joueurs proches + directions des choix) pour bien voir.
   const focus = useMemo(() => {
@@ -162,6 +170,7 @@ export function PlayRunner({
         </button>
         <div className="title">
           {queue?.showCount ? `${queue.index + 1}/${queue.total} · ` : ''}
+          {chainLength > 0 ? `Suite ${chainLength} · ` : ''}
           {tree.title}
         </div>
         <div className="play-trail" aria-label="Tes choix">
@@ -252,6 +261,17 @@ export function PlayRunner({
               </li>
             ))}
           </ol>
+          {next && (
+            <button className="play-follow" onClick={next.go}>
+              <span className="play-follow-text">
+                <small>Et maintenant ?</small>
+                {next.title}
+              </span>
+              <span className="play-follow-go">
+                Jouer la suite <Icon name="next" size={18} />
+              </span>
+            </button>
+          )}
           <div className="play-actions">
             <button className="btn" onClick={review}>
               <Icon name="play" size={18} /> Revoir l’action
