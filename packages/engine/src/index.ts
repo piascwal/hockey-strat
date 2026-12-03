@@ -30,3 +30,4 @@ export * from './eval/timeline';
 export * from './playback/playback';
 export * from './sim/simulation';
 export * from './sim/rng';
+export * from './sim/flow';

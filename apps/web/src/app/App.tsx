@@ -10,6 +10,7 @@ import { LearnScreen } from '../features/learn/LearnScreen';
 import { QuizScreen } from '../features/quiz/QuizScreen';
 import { PlayScreen } from '../features/play/PlayScreen';
 import { PrematchScreen } from '../features/prematch/PrematchScreen';
+import { SimMatchScreen } from '../features/simmatch/SimMatchScreen';
 import { SimScreen } from '../features/sim/SimScreen';
 import { Sheet } from '../shared/ui/Sheet';
 import { Icon, type IconName } from '../shared/ui/Icon';
@@ -23,6 +24,7 @@ type Route =
   | { name: 'quiz'; scenario?: Scenario }
   | { name: 'learn' }
   | { name: 'sim' }
+  | { name: 'simmatch' }
   | { name: 'play' }
   | { name: 'prematch' };
 
@@ -55,6 +57,7 @@ export function App() {
       )}
       {route.name === 'learn' && <LearnScreen onBack={toBoard} onOpen={toBoard} />}
       {route.name === 'sim' && <SimScreen onBack={toBoard} />}
+      {route.name === 'simmatch' && <SimMatchScreen onBack={toBoard} />}
       {route.name === 'play' && <PlayScreen onBack={toBoard} />}
       {route.name === 'prematch' && <PrematchScreen onBack={toBoard} />}
       {menuOpen && <MainMenu onClose={() => setMenuOpen(false)} go={(r) => setRoute(r)} />}
@@ -144,6 +147,14 @@ function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
         </button>
         <button onClick={() => setSharing(true)}>
           <Icon name="share" size={18} /> Partager / importer
+        </button>
+        <button
+          onClick={() => {
+            onClose();
+            go({ name: 'simmatch' });
+          }}
+        >
+          <Icon name="trophy" size={18} /> Simulation de match (essai)
         </button>
         <button
           onClick={() => {
