@@ -1019,6 +1019,22 @@ select {
   justify-content: center;
   flex-wrap: wrap;
 }
+/* « Action suivante » : bouton pleine largeur, on enchaîne naturellement. */
+.play-actions .play-next {
+  flex: 1 0 100%;
+  justify-content: center;
+}
+.play-next span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+.play-next small {
+  font-weight: 400;
+  font-size: 12px;
+  opacity: 0.85;
+}
 
 .save-btn {
   position: relative;

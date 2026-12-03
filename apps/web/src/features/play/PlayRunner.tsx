@@ -33,6 +33,10 @@ export interface PlayQueue {
   /** Position dans la série (0 = première) et nombre d'actions de la série. */
   index: number;
   total: number;
+  /** Afficher « 3/17 » dans le titre (enchaînement demandé). */
+  showCount?: boolean;
+  /** Titre de l'action suivante, montré sur le bouton. */
+  nextTitle?: string;
   onNext(): void;
 }
 
@@ -157,7 +161,7 @@ export function PlayRunner({
           <Icon name="back" />
         </button>
         <div className="title">
-          {queue ? `${queue.index + 1}/${queue.total} · ` : ''}
+          {queue?.showCount ? `${queue.index + 1}/${queue.total} · ` : ''}
           {tree.title}
         </div>
         <div className="play-trail" aria-label="Tes choix">
@@ -257,15 +261,20 @@ export function PlayRunner({
                 <Icon name="undo" size={18} /> Rejouer ce moment
               </button>
             )}
-            <button
-              className={`btn ${queue && queue.index + 1 < queue.total ? '' : 'primary'}`}
-              onClick={restart}
-            >
+            <button className={`btn ${queue ? '' : 'primary'}`} onClick={restart}>
               <Icon name="turn" size={18} /> Rejouer
             </button>
-            {queue && queue.index + 1 < queue.total && (
-              <button className="btn primary" onClick={queue.onNext}>
-                Action suivante ({queue.index + 2}/{queue.total}) <Icon name="next" size={18} />
+            {queue ? (
+              <button className="btn primary play-next" onClick={queue.onNext}>
+                <span>
+                  Action suivante
+                  {queue.nextTitle && <small>{queue.nextTitle}</small>}
+                </span>
+                <Icon name="next" size={18} />
+              </button>
+            ) : (
+              <button className="btn" onClick={onExit}>
+                <Icon name="back" size={18} /> Toutes les actions
               </button>
             )}
           </div>
