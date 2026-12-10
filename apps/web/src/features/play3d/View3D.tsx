@@ -13,6 +13,7 @@ import './play3d.css';
  * « Jouer l'action », lecture de l'Ardoise. Caméra derrière le joueur suivi, ou dans ses yeux.
  * - le joueur suivi : le joueur coaché (« Moi ») s'il existe, sinon le porteur du palet ;
  * - glisser le doigt (ou la souris) pour regarder autour, toucher bref = pause / lecture ;
+ * - pincer à deux doigts (ou molette) pour zoomer / dézoomer ;
  * - au moment d'un choix, des bulles dans la direction de chaque option ;
  * - mini-carte vue de dessus (la toucher repasse en vue de dessus).
  * Chargé à la demande : three.js n'alourdit pas le reste de l'app.
@@ -167,6 +168,10 @@ function Stage(props: StageProps) {
   propsRef.current = props;
   /** Glisser pour tourner la caméra ; un toucher bref = pause / lecture. */
   const drag = useRef<{ x: number; yaw: number; moved: boolean } | null>(null);
+  /** Pincer à deux doigts (ou molette) pour zoomer / dézoomer. */
+  const zoom = useRef(1);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d0: number; z0: number } | null>(null);
 
   // Création de la scène et boucle de rendu (la caméra glisse en continu).
   useEffect(() => {
@@ -198,6 +203,7 @@ function Stage(props: StageProps) {
             lookTo: p.lookTo,
             camera: p.eyes ? CAMERA_EYES : p.choices.length ? CAMERA_CHOOSE : CAMERA_BEHIND,
             hints,
+            zoom: zoom.current,
             yaw: p.yaw,
             focusId: p.focusId,
             reach: p.reach,
@@ -227,11 +233,32 @@ function Stage(props: StageProps) {
 
   useEffect(() => rinkRef.current?.snap(), [props.resetKey]);
 
+  const spread = () => {
+    const [a, b] = [...pointers.current.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
+  const setZoom = (z: number) => {
+    zoom.current = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+  };
   const onDown = (e: React.PointerEvent) => {
     (e.target as Element).setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, yaw: props.yaw, moved: false };
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // Deuxième doigt : on pince (ni rotation ni pause).
+      drag.current = null;
+      pinch.current = { d0: Math.max(1, spread()), z0: zoom.current };
+    } else if (pointers.current.size === 1) {
+      drag.current = { x: e.clientX, yaw: props.yaw, moved: false };
+    }
   };
   const onMove = (e: React.PointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pz = pinch.current;
+    if (pz && pointers.current.size >= 2) {
+      setZoom((pz.z0 * spread()) / pz.d0);
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
@@ -243,10 +270,22 @@ function Stage(props: StageProps) {
     const y = d.yaw - (dx / w) * Math.PI;
     props.onYaw(Math.max(-LOOK_MAX, Math.min(LOOK_MAX, y)));
   };
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pinch.current) {
+      // Fin du pincement : le doigt restant ne déclenche ni rotation ni pause.
+      if (pointers.current.size < 2) pinch.current = null;
+      drag.current = null;
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (d && !d.moved) props.onTap();
+  };
+  const onCancel = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    drag.current = null;
   };
 
   return (
@@ -256,9 +295,8 @@ function Stage(props: StageProps) {
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
+        onPointerCancel={onCancel}
+        onWheel={(e) => setZoom(zoom.current * Math.exp(-e.deltaY * 0.0015))}
       />
       {props.roster
         .filter((r) => r.role !== 'goalie')
@@ -422,6 +460,9 @@ function frameChoices(me: Vec2, goal: Vec2, choices: readonly PlayChoice[]): Vec
 
 /** Regard maximum de chaque côté : jusqu'à voir derrière soi. */
 const LOOK_MAX = (5 * Math.PI) / 6;
+/** Limites du zoom à deux doigts. */
+const ZOOM_MIN = 0.7;
+const ZOOM_MAX = 3;
 
 /* ---------------------------------------------------------------- mini-carte */
 
