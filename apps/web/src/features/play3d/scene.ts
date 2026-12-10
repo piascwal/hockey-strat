@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type {
   Frame,
   GoalSpec,
@@ -17,10 +18,13 @@ import type { ExtraFrame } from './crowd';
 /**
  * Rendu 3D (three.js) d'une image du moteur, caméra derrière le joueur coaché.
  * Repère : x du moteur → X, y du moteur → Z, la hauteur est Y.
- * Tout est construit en formes simples (pas de modèle à charger) pour rester léger sur mobile.
+ * Hockeyeurs articulés (rig.ts) habillés de matières réalistes (gear.ts), éclairage de salle.
  */
 
 const at = (p: Vec2, h = 0) => new THREE.Vector3(p.x, h, p.y);
+
+/** Demi-côté (m) de la zone où les ombres sont calculées, autour du joueur suivi. */
+const SHADOW_HALF = 14;
 
 export interface CameraOptions {
   /** Distance derrière le joueur, hauteur de la caméra, distance du point visé. */
@@ -29,6 +33,10 @@ export interface CameraOptions {
   ahead: number;
   /** Champ de vision horizontal (degrés) : constant quelle que soit l'orientation de l'écran. */
   hfov: number;
+  /** Hauteur du point visé (m) ; 0 = la glace. */
+  lookHeight?: number;
+  /** Décalage sur le côté (m) ; par défaut au-dessus de l'épaule droite. */
+  side?: number;
 }
 
 export const CAMERA_BEHIND: CameraOptions = { back: 5, height: 3.2, ahead: 5, hfov: 84 };
@@ -71,6 +79,8 @@ export class Rink3D {
   private lastTime = 0;
   private hfov = CAMERA_BEHIND.hfov;
   private iceTexture: THREE.CanvasTexture;
+  private envMap: THREE.Texture;
+  private sun: THREE.DirectionalLight;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -82,13 +92,37 @@ export class Rink3D {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // Éclairage de patinoire : reflets d'une salle éclairée (environnement), rampes au plafond
+    // qui donnent de vraies ombres sous les joueurs, rendu « film » qui garde les couleurs.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene.background = new THREE.Color('#1c2b44');
     this.scene.fog = new THREE.Fog('#1c2b44', 50, 120);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    this.scene.environment = this.envMap;
+    this.scene.environmentIntensity = 0.75;
 
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#5a6b82', 2.2));
-    const sun = new THREE.DirectionalLight('#ffffff', 1.4);
-    sun.position.set(surface.length / 2 - 10, 30, surface.width / 2 - 15);
-    this.scene.add(sun);
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#5a6b82', 1.1));
+    this.sun = new THREE.DirectionalLight('#fff8ee', 2.2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -SHADOW_HALF;
+    sc.right = sc.top = SHADOW_HALF;
+    sc.near = 1;
+    sc.far = 40;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.02;
+    this.sun.shadow.radius = 3;
+    this.scene.add(this.sun, this.sun.target);
+    // Lumière de face douce : pas de visages dans le noir sous la visière.
+    const fill = new THREE.DirectionalLight('#dfe8ff', 0.6);
+    fill.position.set(-surface.length / 2, 12, surface.width);
+    this.scene.add(fill);
 
     this.iceTexture = buildIceTexture(surface);
     this.scene.add(buildIce(surface, this.iceTexture));
@@ -172,6 +206,11 @@ export class Rink3D {
     this.syncCones(input.markers ?? []);
     this.updateHints(input.hints, frame);
     this.updateCamera(input, dt);
+    // Ombres nettes là où l'on regarde : la zone d'ombre suit le joueur suivi.
+    const c = this.focusFrame(frame)?.pos ?? frame.puck?.pos ?? { x: 30, y: 15 };
+    this.sun.target.position.set(c.x, 0, c.y);
+    this.sun.position.set(c.x - 4, 20, c.y + 6);
+    this.sun.target.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -226,11 +265,15 @@ export class Rink3D {
     dy = Math.sin(a);
     const c = input.camera;
     // Un peu au-dessus de l'épaule droite : le joueur ne cache pas le palet.
-    const side = c.back > 1 ? 0.8 : 0;
+    const side = c.side ?? (c.back > 1 ? 0.8 : 0);
     const rx = -dy * side;
     const ry = dx * side;
     const pos = new THREE.Vector3(base.x - dx * c.back + rx, c.height, base.y - dy * c.back + ry);
-    const look = new THREE.Vector3(base.x + dx * c.ahead + rx, 0, base.y + dy * c.ahead + ry);
+    const look = new THREE.Vector3(
+      base.x + dx * c.ahead + rx,
+      c.lookHeight ?? 0,
+      base.y + dy * c.ahead + ry,
+    );
     if (jump) {
       this.camPos.copy(pos);
       this.camLook.copy(look);
@@ -335,6 +378,7 @@ export class Rink3D {
       }
     });
     this.iceTexture.dispose();
+    this.envMap.dispose();
     this.renderer.dispose();
   }
 }
@@ -523,9 +567,20 @@ function drawMarking(g: CanvasRenderingContext2D, m: Marking) {
 
 function buildIce(s: SurfaceSpec, tex: THREE.Texture): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(s.length, s.width);
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex }));
+  // Glace lisse : elle reflète les lumières de la salle et reçoit l'ombre des joueurs.
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.MeshPhysicalMaterial({
+      map: tex,
+      roughness: 0.32,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.06,
+    }),
+  );
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(s.length / 2, 0, s.width / 2);
+  mesh.receiveShadow = true;
   return mesh;
 }
 

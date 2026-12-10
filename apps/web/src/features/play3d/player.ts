@@ -85,7 +85,7 @@ export const ringMat = new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, side: T
 export const shadowMat = new THREE.MeshBasicMaterial({
   color: '#0b1a2c',
   transparent: true,
-  opacity: 0.22,
+  opacity: 0.16,
   depthWrite: false,
 });
 

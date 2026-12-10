@@ -4,18 +4,15 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PlayerFrame, TeamSide, Vec2 } from '@hockey-strat/engine';
 import { TEAM_COLORS } from '../board/colors';
+import { SKIN, WHITE, geo, labelSprite, mat, ringMat, setBetween, shadowMat } from './player';
 import {
-  SKIN,
-  STICK_SHAFT,
-  WHITE,
-  geo,
-  labelSprite,
-  mat,
-  numberMaterial,
-  ringMat,
-  setBetween,
-  shadowMat,
-} from './player';
+  BLADE_LEN,
+  crestTexture,
+  gearMaterial,
+  numberTexture,
+  stickParts3D,
+  type Band,
+} from './gear';
 
 /**
  * Hockeyeur à partir d'un vrai corps humain articulé (squelette) :
@@ -301,12 +298,12 @@ function thickness(part: Part, bone: string, p: THREE.Vector3, goalie: boolean):
       if (arm) {
         // Manches amples, coudières sous le maillot.
         const elbow = 1 - smooth(0.02, 0.07, Math.abs(ax - 0.46));
-        return (0.046 + elbow * 0.02 + (1 - smooth(0.2, 0.3, ax)) * 0.03) * g;
+        return (0.054 + elbow * 0.022 + (1 - smooth(0.2, 0.3, ax)) * 0.035) * g;
       }
       // Épaulières (haut du torse), maillot qui flotte en bas.
       const pads = smooth(1.3, 1.46, p.y) * (1 - smooth(1.5, 1.6, p.y));
       const hem = 1 - smooth(1.0, 1.16, p.y);
-      return (0.05 + pads * 0.025 + hem * 0.055) * g;
+      return (0.058 + pads * 0.035 + hem * 0.06) * g;
     }
     case 'pants': {
       if (!/pelvis|thigh|spine_01/.test(bone) || p.y < 0.64 || p.y > 1.13) return -1;
@@ -364,14 +361,6 @@ function garmentColor(part: Part, c: { fill: string; dark: string }, goalie: boo
   }
 }
 
-/** Bande de couleur : sur la hauteur (y) ou le long du bras (|x|), en pose de repos. */
-interface Band {
-  axis: 'y' | 'x';
-  min: number;
-  max: number;
-  color: string;
-}
-
 function garmentBands(part: Part, c: { fill: string; dark: string }, goalie: boolean): Band[] {
   switch (part) {
     case 'jersey':
@@ -397,46 +386,9 @@ function garmentBands(part: Part, c: { fill: string; dark: string }, goalie: boo
   }
 }
 
-/**
- * Tissu : couleur de fond par sommet, bandes dessinées au pixel d'après la position
- * de repos (attribut « rest »), donc nettes et sans dents de scie.
- */
-const clothCache = new Map<string, THREE.Material>();
-function clothMaterial(bands: Band[]): THREE.Material {
-  const key = JSON.stringify(bands);
-  let m = clothCache.get(key);
-  if (!m) {
-    const mm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-    const glsl = bands
-      .map((b) => {
-        const col = new THREE.Color(b.color);
-        const v = b.axis === 'y' ? 'vRest.y' : 'abs(vRest.x)';
-        const f = (x: number) => x.toFixed(4);
-        return `{ float v = ${v}; float a = smoothstep(${f(b.min - 0.002)}, ${f(b.min + 0.002)}, v) * (1.0 - smoothstep(${f(b.max - 0.002)}, ${f(b.max + 0.002)}, v));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${f(col.r)}, ${f(col.g)}, ${f(col.b)}), a); }`;
-      })
-      .join('\n');
-    mm.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader
-        .replace(
-          '#include <common>',
-          '#include <common>\nattribute vec3 rest;\nvarying vec3 vRest;',
-        )
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
-        .replace('#include <color_fragment>', `#include <color_fragment>\n${glsl}`);
-    };
-    mm.customProgramCacheKey = () => key;
-    m = mm;
-    clothCache.set(key, m);
-  }
-  return m;
-}
-
 /** Lissage par vêtement : le maillot et la culotte flottent, le casque est une coque lisse. */
 const SMOOTHING: Record<Part, number> = {
-  jersey: 14,
+  jersey: 24,
   pants: 12,
   socks: 6,
   gloves: 4,
@@ -640,7 +592,7 @@ function twoBone(
 }
 
 /** Demi-longueur de la palette (le talon est à cette distance du point de jeu). */
-const BLADE_HALF = 0.15;
+const BLADE_HALF = BLADE_LEN / 2;
 
 /* ---------------------------------------------------------------- joueur */
 
@@ -724,8 +676,18 @@ export class RiggedPlayer implements Player3D {
     // Vêtements : peaux gonflées du corps, liées au même squelette.
     const body = this.rig.getObjectByName(BODY_MESH) as THREE.SkinnedMesh;
     const skeleton = new THREE.Skeleton(body.skeleton.bones); // liaison dans la pose de repos
+    const crest = crestTexture(c.fill, c.dark);
+    const number = goalie ? undefined : numberTexture(label, c.dark);
     for (const g of garments(tpl, team, goalie)) {
-      const m = new THREE.SkinnedMesh(g, clothMaterial(g.userData.bands as Band[]));
+      const part = g.userData.part as Part;
+      const material = gearMaterial({
+        kind: part,
+        bands: g.userData.bands as Band[],
+        trim: c.dark,
+        crest: part === 'jersey' ? crest : undefined,
+        number: part === 'jersey' ? number : undefined,
+      });
+      const m = new THREE.SkinnedMesh(g, material);
       m.frustumCulled = false;
       this.rig.add(m);
       m.bind(skeleton, new THREE.Matrix4());
@@ -753,13 +715,7 @@ export class RiggedPlayer implements Player3D {
       put(B.Head, rim, [0, 1.6475, -0.006]);
     }
 
-    // Numéro dans le dos du maillot.
-    if (!goalie) {
-      const num = new THREE.Mesh(geo.number, numberMaterial(label));
-      num.rotation.y = Math.PI;
-      num.scale.setScalar(0.95);
-      put(B.spine_03, num, [0, 1.33, -0.232]);
-    }
+    // Le numéro et l'écusson sont imprimés sur le maillot (voir gear.ts).
 
     // Lames des patins (acier) sur leur support blanc.
     for (const s of ['l', 'r'] as const) {
@@ -791,19 +747,23 @@ export class RiggedPlayer implements Player3D {
     this.ring.position.y = 0.015;
     this.ring.visible = false;
 
-    // Crosse : manche noir, bouchon et palette avec ruban blanc (repère du groupe).
-    this.shaft = new THREE.Mesh(geo.stick, mat(STICK_SHAFT, 0.4));
-    this.knob = new THREE.Mesh(geo.knob, white);
-    const bladeMesh = new THREE.Mesh(geo.stickBlade, mat(STICK_SHAFT, 0.4));
-    const tape = new THREE.Mesh(geo.tape, white);
-    tape.position.x = 0.03;
-    this.blade.add(bladeMesh, tape);
+    // Crosse : manche effilé en carbone, bouchon de ruban, palette courbée et rubanée.
+    const sp = stickParts3D();
+    this.shaft = new THREE.Mesh(sp.shaftGeo, sp.shaft);
+    this.knob = new THREE.Mesh(sp.knobGeo, sp.knob);
+    this.blade.add(new THREE.Mesh(sp.bladeGeo, sp.blade));
     if (goalie) this.blade.scale.set(1.1, 1.6, 1);
     this.stick.add(this.shaft, this.knob, this.blade);
 
     this.tag = labelSprite(label, c.fill);
     this.tag.position.y = 2.1;
     this.group.add(this.body, this.stick, this.ring, this.tag);
+
+    // Vraies ombres portées (sauf la visière transparente).
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !(m.material as THREE.Material).transparent) m.castShadow = true;
+    });
   }
 
   setRole(focus: boolean, firstPerson: boolean) {
@@ -931,8 +891,12 @@ export class RiggedPlayer implements Player3D {
     const d = new THREE.Vector3().subVectors(heel, gTop);
     const butt = gTop.clone().addScaledVector(d, -0.08);
     setBetween(this.shaft, butt, heel);
-    setBetween(this.knob, butt, butt.clone().addScaledVector(d, 0.05));
-    this.knob.scale.set(1, 1, 1);
+    const dir = d.clone().normalize();
+    setBetween(
+      this.knob,
+      butt.clone().addScaledVector(dir, -0.005),
+      butt.clone().addScaledVector(dir, 0.11),
+    );
     this.blade.position.copy(gBlade);
     this.blade.rotation.set(0, -Math.atan2(flat.z, flat.x), 0);
   }

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Vitrine hockeyeur 3D</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #1c2b44;
+        overflow: hidden;
+        touch-action: none;
+        font-family: system-ui, sans-serif;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #ver {
+        position: fixed;
+        left: 10px;
+        bottom: 8px;
+        color: #fff8;
+        font-size: 12px;
+      }
+      #btn {
+        position: fixed;
+        right: 10px;
+        top: 10px;
+        display: flex;
+        gap: 6px;
+      }
+      #btn button {
+        background: #0f2744cc;
+        color: #fff;
+        border: 1px solid #fff4;
+        border-radius: 18px;
+        padding: 8px 12px;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="btn">
+      <button data-m="move">Patiner</button>
+      <button data-m="near">Zoom</button>
+    </div>
+    <div id="ver"></div>
+    <script type="module" src="/src/dev/vitrine3d.ts"></script>
+  </body>
+</html>
