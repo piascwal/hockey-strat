@@ -60,6 +60,8 @@ export interface SceneInput {
   markers?: readonly Marker[];
   /** Regard tourné par l'enfant (radians, + = vers la droite du joueur). */
   yaw: number;
+  /** Zoom de la caméra (1 = normal, 2 = deux fois plus près). */
+  zoom?: number;
 }
 
 export class Rink3D {
@@ -222,6 +224,12 @@ export class Rink3D {
 
   private updateCamera(input: SceneInput, dt: number) {
     this.focusId = input.focusId;
+    // Zoom à deux doigts : resserre (ou élargit) le champ sans bouger la caméra.
+    const zoom = input.zoom ?? 1;
+    if (zoom !== this.camera.zoom) {
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
+    }
     if (input.camera.hfov !== this.hfov) {
       this.hfov = input.camera.hfov;
       this.applyFov();
