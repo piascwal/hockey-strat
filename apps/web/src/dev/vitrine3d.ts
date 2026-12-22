@@ -1,6 +1,5 @@
 import { ICE_RINK, type Frame, type PlayerFrame, type RosterEntry } from '@hockey-strat/engine';
 import { Rink3D } from '../features/play3d/scene';
-import { loadRig } from '../features/play3d/rig';
 
 /**
  * Vitrine de développement : trois hockeyeurs vus de près, caméra qui tourne autour du joueur.
@@ -70,9 +69,8 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', () => (drag = null));
 
-void loadRig().then((rig) => {
-  (window as unknown as { rig: unknown }).rig = rig;
-  const rink = new Rink3D(canvas, ICE_RINK, roster, rig);
+{
+  const rink = new Rink3D(canvas, ICE_RINK, roster, { number: '9', tape: '#ff4014' });
   const resize = () => rink.resize(innerWidth, innerHeight);
   addEventListener('resize', resize);
   resize();
@@ -106,4 +104,4 @@ void loadRig().then((rig) => {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-});
+}

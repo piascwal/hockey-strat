@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Frame, Marker, PlayChoice, Vec2, compileScenario } from '@hockey-strat/engine';
 import { Icon, resolveIcon } from '../../shared/ui/Icon';
 import { FOCUS_COLOR, TEAM_COLORS } from '../board/colors';
-import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D } from './scene';
-import { loadRig } from './rig';
+import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D, ZOOM_MAX, ZOOM_MIN } from './scene';
+import type { MyLook } from './look';
 import type { ExtraFrame } from './crowd';
 import type { View3DMode } from './viewMode';
 import './play3d.css';
@@ -35,6 +35,8 @@ export interface View3DProps {
   resetKey?: number;
   /** Zones de crosse et de feinte sur la glace (Ardoise, réglage de la roue crantée). */
   reach?: 'opponents' | 'all' | 'none';
+  /** Numéro et couleur de ruban de l'enfant (« Mon ruban »). */
+  my?: MyLook;
   /** Plots de la stratégie. */
   markers?: readonly Marker[];
 }
@@ -55,11 +57,24 @@ export default function View3D({
   resetKey = 0,
   reach = 'none',
   markers = NO_MARKERS,
+  my,
 }: View3DProps) {
   const [yaw, setYaw] = useState(0);
+  /** Zoom à deux doigts (la caméra le lit à chaque image, sans redessiner React). */
+  const zoom = useRef(1);
+  const [zoomed, setZoomed] = useState(false);
+  const setZoom = (z: number) => {
+    zoom.current = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+    setZoomed(Math.abs(zoom.current - 1) > 0.08);
+  };
+  const recentre = () => {
+    setYaw(0);
+    zoom.current = 1;
+    setZoomed(false);
+  };
   const choiceKey = choices.map((c) => c.id).join('|');
   // Nouveau moment de choix (ou choix fait) : on regarde de nouveau devant.
-  useEffect(() => setYaw(0), [choiceKey, resetKey]);
+  useEffect(recentre, [choiceKey, resetKey]);
 
   // Joueur suivi : « Moi » s'il existe, sinon le dernier porteur du palet.
   const lastCarrier = useRef<string | undefined>(undefined);
@@ -112,12 +127,15 @@ export default function View3D({
         reach={reach}
         markers={markers}
         onYaw={setYaw}
+        zoom={zoom}
+        onZoom={setZoom}
+        my={my}
         onChoose={(c) => onChoose?.(c)}
         onTap={() => onTap?.()}
       />
-      {Math.abs(yaw) > 0.2 && (
-        <button className="p3d-front" onClick={() => setYaw(0)}>
-          <Icon name="arrow-up" size={16} /> Regarder devant
+      {(zoomed || Math.abs(yaw) > 0.2) && (
+        <button className="p3d-front" onClick={recentre}>
+          <Icon name="arrow-up" size={16} /> Recentrer
         </button>
       )}
       <MiniMap
@@ -150,6 +168,9 @@ interface StageProps {
   reach: 'opponents' | 'all' | 'none';
   markers: readonly Marker[];
   onYaw(y: number): void;
+  zoom: { current: number };
+  onZoom(z: number): void;
+  my?: MyLook;
   onChoose(c: PlayChoice): void;
   onTap(): void;
 }
@@ -169,7 +190,7 @@ function Stage(props: StageProps) {
   /** Glisser pour tourner la caméra ; un toucher bref = pause / lecture. */
   const drag = useRef<{ x: number; yaw: number; moved: boolean } | null>(null);
   /** Pincer à deux doigts (ou molette) pour zoomer / dézoomer. */
-  const zoom = useRef(1);
+  const { zoom, onZoom: setZoom } = props;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d0: number; z0: number } | null>(null);
 
@@ -177,14 +198,8 @@ function Stage(props: StageProps) {
   useEffect(() => {
     const canvas = canvasRef.current!;
     const host = hostRef.current!;
-    let stop = () => {};
-    let cancelled = false;
-    // Le corps articulé se charge une fois (≈ 180 Ko) ; sans lui, joueurs simples.
-    void loadRig().then((rig) => {
-      if (!cancelled) stop = start(rig);
-    });
-    const start = (rig: Awaited<ReturnType<typeof loadRig>>) => {
-      const rink = new Rink3D(canvas, props.surface, props.roster, rig);
+    const start = () => {
+      const rink = new Rink3D(canvas, props.surface, props.roster, props.my);
       rinkRef.current = rink;
       const ro = new ResizeObserver(() => {
         const r = host.getBoundingClientRect();
@@ -223,10 +238,7 @@ function Stage(props: StageProps) {
         rinkRef.current = null;
       };
     };
-    return () => {
-      cancelled = true;
-      stop();
-    };
+    return start();
     // Une seule scène pour la durée de l'écran (même patinoire, mêmes joueurs).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -236,9 +248,6 @@ function Stage(props: StageProps) {
   const spread = () => {
     const [a, b] = [...pointers.current.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
-  };
-  const setZoom = (z: number) => {
-    zoom.current = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
   };
   const onDown = (e: React.PointerEvent) => {
     (e.target as Element).setPointerCapture(e.pointerId);
@@ -460,9 +469,6 @@ function frameChoices(me: Vec2, goal: Vec2, choices: readonly PlayChoice[]): Vec
 
 /** Regard maximum de chaque côté : jusqu'à voir derrière soi. */
 const LOOK_MAX = (5 * Math.PI) / 6;
-/** Limites du zoom à deux doigts. */
-const ZOOM_MIN = 0.7;
-const ZOOM_MAX = 3;
 
 /* ---------------------------------------------------------------- mini-carte */
 
