@@ -42,10 +42,10 @@ export interface CameraOptions {
   side?: number;
 }
 
-export const CAMERA_BEHIND: CameraOptions = { back: 5, height: 3.2, ahead: 5, hfov: 84 };
+export const CAMERA_BEHIND: CameraOptions = { back: 4.1, height: 2.9, ahead: 3.6, hfov: 84 };
 /** Au moment du choix : un peu plus haut et plus loin pour voir toutes les options. */
-export const CAMERA_CHOOSE: CameraOptions = { back: 6.5, height: 4.4, ahead: 5, hfov: 90 };
-export const CAMERA_EYES: CameraOptions = { back: 0.9, height: 1.8, ahead: 4.5, hfov: 100 };
+export const CAMERA_CHOOSE: CameraOptions = { back: 5.6, height: 4.1, ahead: 4, hfov: 90 };
+export const CAMERA_EYES: CameraOptions = { back: 0.5, height: 2, ahead: 3.2, hfov: 100 };
 
 /** Limites du zoom à deux doigts. */
 export const ZOOM_MIN = 0.6;
@@ -198,6 +198,7 @@ export class Rink3D {
 
   render(input: SceneInput, now: number) {
     const dt = this.lastTime ? Math.min(0.1, (now - this.lastTime) / 1000) : 0;
+    this.easeLoad(dt);
     this.lastTime = now;
     const { frame } = input;
 
@@ -248,6 +249,19 @@ export class Rink3D {
     this.sun.position.set(c.x - 4, 20, c.y + 6);
     this.sun.target.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private frames = 0;
+  private spent = 0;
+  /** Téléphone à la peine (moins de 36 images par seconde) : image un peu moins fine, plus fluide. */
+  private easeLoad(dt: number) {
+    if (dt <= 0 || dt >= 0.1) return;
+    this.spent += dt;
+    if (++this.frames < 70) return;
+    const ratio = this.renderer.getPixelRatio();
+    if (this.spent / this.frames > 1 / 36 && ratio > 1)
+      this.renderer.setPixelRatio(Math.max(1, ratio * 0.8));
+    this.frames = this.spent = 0;
   }
 
   private focusId?: string;

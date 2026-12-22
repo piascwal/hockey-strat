@@ -27,12 +27,12 @@ function figure() {
   const w = '#ffffff';
   const coat = [
     withArm(
-      paint(placed(new THREE.SphereGeometry(1, 10, 8), [0, 0.27, 0], [0.225, 0.32, 0.175]), w),
+      paint(placed(new THREE.SphereGeometry(1, 8, 5), [0, 0.27, 0], [0.225, 0.32, 0.175]), w),
       0,
     ),
     withArm(
       paint(
-        placed(new THREE.SphereGeometry(1, 8, 6), [0, 0.06, 0.16], [0.2, 0.1, 0.23]),
+        placed(new THREE.SphereGeometry(1, 6, 4), [0, 0.06, 0.16], [0.2, 0.1, 0.23]),
         '#8f979b',
       ),
       0,
@@ -42,7 +42,7 @@ function figure() {
     coat.push(
       withArm(
         paint(
-          placed(new THREE.CapsuleGeometry(0.068, 0.24, 2, 7), [s * 0.235, 0.31, 0.05], 1, [
+          placed(new THREE.CapsuleGeometry(0.068, 0.24, 1, 5), [s * 0.235, 0.31, 0.05], 1, [
             -0.35,
             0,
             s * 0.12,
@@ -54,20 +54,20 @@ function figure() {
     );
   const skin = [
     withArm(
-      paint(placed(new THREE.SphereGeometry(1, 10, 8), [0, 0.71, 0], [0.125, 0.145, 0.125]), w),
+      paint(placed(new THREE.SphereGeometry(1, 8, 6), [0, 0.71, 0], [0.125, 0.145, 0.125]), w),
       0,
     ),
   ];
   for (const s of [-1, 1]) {
     skin.push(
       withArm(
-        paint(placed(new THREE.SphereGeometry(0.018, 5, 4), [s * 0.045, 0.715, 0.118]), '#1d1512'),
+        paint(placed(new THREE.OctahedronGeometry(0.02), [s * 0.045, 0.715, 0.118]), '#1d1512'),
         0,
       ),
     );
     skin.push(
       withArm(
-        paint(placed(new THREE.SphereGeometry(0.062, 6, 5), [s * 0.25, 0.15, 0.12]), w),
+        paint(placed(new THREE.IcosahedronGeometry(0.066), [s * 0.25, 0.15, 0.12]), w),
         SHOULDER,
       ),
     );
@@ -75,7 +75,7 @@ function figure() {
   skin.push(
     withArm(
       paint(
-        placed(new THREE.SphereGeometry(1, 6, 4), [0, 0.655, 0.115], [0.035, 0.012, 0.012]),
+        placed(new THREE.OctahedronGeometry(1), [0, 0.655, 0.115], [0.035, 0.012, 0.012]),
         '#7a2a26',
       ),
       0,
@@ -85,7 +85,7 @@ function figure() {
     withArm(
       paint(
         placed(
-          new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5),
+          new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5),
           [0, 0.755, -0.01],
           [0.145, 0.16, 0.145],
         ),
@@ -95,7 +95,7 @@ function figure() {
     ),
     withArm(
       paint(
-        placed(new THREE.TorusGeometry(0.138, 0.028, 5, 12), [0, 0.765, -0.005], 1, [
+        placed(new THREE.TorusGeometry(0.138, 0.028, 3, 9), [0, 0.765, -0.005], 1, [
           Math.PI / 2,
           0,
           0,
@@ -104,11 +104,11 @@ function figure() {
       ),
       0,
     ),
-    withArm(paint(placed(new THREE.SphereGeometry(0.058, 6, 5), [0, 0.95, -0.01]), '#ffffff'), 0),
+    withArm(paint(placed(new THREE.IcosahedronGeometry(0.062), [0, 0.95, -0.01]), '#ffffff'), 0),
     withArm(
       paint(
         placed(
-          new THREE.TorusGeometry(0.115, 0.05, 5, 12),
+          new THREE.TorusGeometry(0.115, 0.05, 3, 9),
           [0, 0.565, 0.005],
           [1, 1, 1],
           [Math.PI / 2, 0, 0],
@@ -202,7 +202,7 @@ function signTexture() {
     };
     const word = (t: string, color: string) => () => {
       g.fillStyle = color;
-      g.font = '900 46px "Arial Black", system-ui, sans-serif';
+      g.font = '900 46px Ruban, "Arial Black", system-ui, sans-serif';
       g.rotate(-0.06);
       g.fillText(t, 0, 0, 116);
     };

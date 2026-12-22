@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GoalSpec, Marking, SurfaceSpec } from '@hockey-strat/engine';
-import { KIT, LOOK, canvasTex, dice, paint, placed, tubeAlong, weld } from './look';
+import { KIT, LOOK, canvasTex, dice, drawViper, paint, placed, tubeAlong, weld } from './look';
 
 /**
  * La patinoire : une petite salle du Sud, pas un stade. Charpente en bois comme la coque
@@ -108,7 +108,7 @@ const PX_PER_M = 40;
 export function buildIce(s: SurfaceSpec): THREE.Mesh {
   const tex = canvasTex(Math.round(s.length * PX_PER_M), Math.round(s.width * PX_PER_M), (g) => {
     g.scale(PX_PER_M, PX_PER_M);
-    g.fillStyle = '#eef8f8';
+    g.fillStyle = '#f3f8fb';
     g.fillRect(0, 0, s.length, s.width);
     const roll = dice(7);
     // Glace vivante : nuages bleutés très légers.
@@ -117,7 +117,7 @@ export function buildIce(s: SurfaceSpec): THREE.Mesh {
       const y = roll() * s.width;
       const r = 1.5 + roll() * 4;
       const k = g.createRadialGradient(x, y, 0, x, y, r);
-      const tone = i % 2 ? '255,255,255' : '176,219,224';
+      const tone = i % 2 ? '255,255,255' : '188,212,232';
       k.addColorStop(0, `rgba(${tone},0.28)`);
       k.addColorStop(1, `rgba(${tone},0)`);
       g.fillStyle = k;
@@ -160,58 +160,6 @@ export function buildIce(s: SurfaceSpec): THREE.Mesh {
   mesh.position.set(s.length / 2, 0, s.width / 2);
   mesh.receiveShadow = true;
   return mesh;
-}
-
-/** Tête de vipère de face (dessin original) : museau en triangle, zigzag, crocs. */
-function drawViper(g: CanvasRenderingContext2D, r: number, main: string, detail: string) {
-  g.save();
-  g.scale(r, r);
-  g.lineJoin = 'round';
-  const head = () => {
-    g.beginPath();
-    g.moveTo(0, -0.86);
-    g.bezierCurveTo(0.42, -0.86, 0.92, -0.55, 0.86, -0.14);
-    g.bezierCurveTo(0.8, 0.16, 0.5, 0.3, 0.4, 0.62);
-    g.quadraticCurveTo(0.22, 0.84, 0, 0.84);
-    g.quadraticCurveTo(-0.22, 0.84, -0.4, 0.62);
-    g.bezierCurveTo(-0.5, 0.3, -0.8, 0.16, -0.86, -0.14);
-    g.bezierCurveTo(-0.92, -0.55, -0.42, -0.86, 0, -0.86);
-  };
-  head();
-  g.fillStyle = main;
-  g.fill();
-  g.strokeStyle = detail;
-  g.lineWidth = 0.11;
-  g.beginPath();
-  for (const [x, y] of [
-    [0, -0.8],
-    [0.2, -0.62],
-    [-0.2, -0.42],
-    [0.2, -0.22],
-    [-0.2, -0.02],
-    [0, 0.12],
-  ] as const)
-    g.lineTo(x, y);
-  g.stroke();
-  for (const k of [-1, 1]) {
-    g.fillStyle = LOOK.sun;
-    g.beginPath();
-    g.moveTo(k * 0.22, 0.2);
-    g.quadraticCurveTo(k * 0.34, -0.12, k * 0.66, -0.16);
-    g.quadraticCurveTo(k * 0.56, 0.16, k * 0.22, 0.2);
-    g.fill();
-    g.fillStyle = LOOK.rubber;
-    g.beginPath();
-    g.ellipse(k * 0.43, 0.01, 0.045, 0.14, k * 0.5, 0, 7);
-    g.fill();
-    g.fillStyle = LOOK.tape;
-    g.beginPath();
-    g.moveTo(k * 0.12, 0.76);
-    g.lineTo(k * 0.34, 0.66);
-    g.lineTo(k * 0.2, 1.12);
-    g.fill();
-  }
-  g.restore();
 }
 
 /** Emblème peint sous la glace, au centre. */

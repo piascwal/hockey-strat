@@ -324,7 +324,10 @@ function buildHead(team: TeamSide, seed: string, goalie: boolean): Head {
     const brow = [11, 22, 33].map((a, i) => V(...at(a, i === 1 ? 72.5 : 75, 1.02)));
     add(tubeAlong(brow, 0.0055, 8, 6), hair);
   }
-  add(placed(ball(1, 12, 8), [0.143, -0.028, 0], [0.018, 0.016, 0.018]), blush);
+  add(
+    placed(ball(1, 12, 8), [0.143, -0.028, 0], [0.018, 0.016, 0.018]),
+    skin.clone().lerp(blush, 0.5),
+  );
   // Sourire, parfois avec une dent en moins.
   const grin = [-20, -10, 0, 10, 20].map((a) =>
     onHead(rad(a), rad(119 + 4.5 * Math.cos(rad(a * 4))), [0.15, 0.158, 0.14]),
@@ -462,7 +465,7 @@ function tapeTag(text: string): THREE.MeshStandardMaterial {
       g.strokeStyle = 'rgba(0,0,0,0.05)';
       for (let x = 0; x < w; x += 5) g.strokeRect(x, -1, 5, h + 2);
       g.fillStyle = LOOK.rubber;
-      g.font = '900 66px "Arial Black", system-ui, sans-serif';
+      g.font = '900 66px Ruban, "Arial Black", system-ui, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.translate(w / 2, h / 2 + 4);
@@ -801,7 +804,7 @@ export class Skater implements Player3D {
     me?: MyLook,
   ) {
     const c = KIT[team];
-    const digits = /^\d+$/.test(label) ? label : goalie ? '1' : (me?.number ?? '9');
+    const digits = me?.number || (/^\d+$/.test(label) ? label : goalie ? '1' : '9');
     this.phase = (hash(id) % 628) / 100;
     this.clock = this.phase * 3;
     const nylon = pantsCloth(team);
@@ -825,7 +828,7 @@ export class Skater implements Player3D {
       this.group.add(s.mesh);
       this.cuffs.push(add(this.group, cuff(team), painted.leather));
     }
-    const chest = add(this.upper, torso(), jerseyCloth(team, digits));
+    const chest = add(this.upper, torso(), jerseyCloth(team, digits, me?.name));
     if (goalie) chest.scale.set(1.16, 1, 1.12);
     const { soft, shiny } = buildHead(team, `${team}-${id}-${label}`, goalie);
     add(this.head, soft, painted.soft);
@@ -884,7 +887,6 @@ export class Skater implements Player3D {
     this.ring.visible = focus && !fp;
     this.tag.visible = !focus;
     this.body.visible = !fp;
-    for (const s of this.sleeves) s.mesh.visible = !fp;
   }
 
   watch(dt: number, puck: PuckView | null) {

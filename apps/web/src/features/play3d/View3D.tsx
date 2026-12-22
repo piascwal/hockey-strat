@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Frame, Marker, PlayChoice, Vec2, compileScenario } from '@hockey-strat/engine';
 import { Icon, resolveIcon } from '../../shared/ui/Icon';
+import { readProfile } from '../me/profile';
+import { wrapLabel } from '../play/ChoiceLayer';
 import { FOCUS_COLOR, TEAM_COLORS } from '../board/colors';
 import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D, ZOOM_MAX, ZOOM_MIN } from './scene';
-import type { MyLook } from './look';
 import type { ExtraFrame } from './crowd';
 import type { View3DMode } from './viewMode';
 import './play3d.css';
@@ -35,8 +36,6 @@ export interface View3DProps {
   resetKey?: number;
   /** Zones de crosse et de feinte sur la glace (Ardoise, réglage de la roue crantée). */
   reach?: 'opponents' | 'all' | 'none';
-  /** Numéro et couleur de ruban de l'enfant (« Mon ruban »). */
-  my?: MyLook;
   /** Plots de la stratégie. */
   markers?: readonly Marker[];
 }
@@ -57,7 +56,6 @@ export default function View3D({
   resetKey = 0,
   reach = 'none',
   markers = NO_MARKERS,
-  my,
 }: View3DProps) {
   const [yaw, setYaw] = useState(0);
   /** Zoom à deux doigts (la caméra le lit à chaque image, sans redessiner React). */
@@ -129,7 +127,6 @@ export default function View3D({
         onYaw={setYaw}
         zoom={zoom}
         onZoom={setZoom}
-        my={my}
         onChoose={(c) => onChoose?.(c)}
         onTap={() => onTap?.()}
       />
@@ -170,7 +167,6 @@ interface StageProps {
   onYaw(y: number): void;
   zoom: { current: number };
   onZoom(z: number): void;
-  my?: MyLook;
   onChoose(c: PlayChoice): void;
   onTap(): void;
 }
@@ -199,7 +195,7 @@ function Stage(props: StageProps) {
     const canvas = canvasRef.current!;
     const host = hostRef.current!;
     const start = () => {
-      const rink = new Rink3D(canvas, props.surface, props.roster, props.my);
+      const rink = new Rink3D(canvas, props.surface, props.roster, readProfile());
       rinkRef.current = rink;
       const ro = new ResizeObserver(() => {
         const r = host.getBoundingClientRect();
@@ -238,7 +234,19 @@ function Stage(props: StageProps) {
         rinkRef.current = null;
       };
     };
-    return start();
+    // La police des maillots doit être prête avant de dessiner les numéros.
+    let stop = () => {};
+    let cancelled = false;
+    const font = document.fonts?.load('40px Ruban') ?? Promise.resolve();
+    void font
+      .catch(() => null)
+      .then(() => {
+        if (!cancelled) stop = start();
+      });
+    return () => {
+      cancelled = true;
+      stop();
+    };
     // Une seule scène pour la durée de l'écran (même patinoire, mêmes joueurs).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -334,7 +342,11 @@ function Stage(props: StageProps) {
           <span className="p3d-bubble-icon">
             <Icon name={resolveIcon(c.icon) ?? 'arrow-up'} size={22} />
           </span>
-          <span className="p3d-bubble-label">{c.label}</span>
+          <span className="p3d-bubble-label">
+            {wrapLabel(c.label).map((row) => (
+              <span key={row}>{row}</span>
+            ))}
+          </span>
         </button>
       ))}
     </div>
@@ -360,48 +372,60 @@ function placeBubbles(
     const off = !s;
     return { x: s?.x ?? 0, y: s?.y ?? 0, off };
   });
-  // Écarte les bulles trop proches à l'écran (et du joueur, qu'on doit continuer à voir).
-  const self = rink.project(me, 0.9, size.w, size.h);
-  for (let pass = 0; pass < 8; pass++) {
-    if (self)
-      for (const a of pts) {
-        const dx = a.x - self.x;
-        const dy = a.y - self.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 80) {
-          const ux = d ? dx / d : 0;
-          const uy = d ? dy / d : -1;
-          a.x = self.x + ux * 80;
-          a.y = self.y + uy * 80;
+  // Écarte les bulles (icône et étiquette comprises) entre elles et du joueur, dans l'écran.
+  const self = rink.project(me, 0.8, size.w, size.h);
+  const box = els.map((el) => ({
+    w: (el?.offsetWidth ?? 90) + 8,
+    h: (el?.offsetHeight ?? 80) + 8,
+  }));
+  const shown = pts.map((_, i) => i).filter((i) => !pts[i]!.off);
+  const clampIn = (i: number) => {
+    const pt = pts[i]!;
+    const b = box[i]!;
+    pt.x = Math.max(b.w / 2, Math.min(size.w - b.w / 2, pt.x));
+    pt.y = Math.max(96 + b.h / 2, Math.min(size.h - 112 - b.h / 2, pt.y));
+  };
+  for (let pass = 0; pass < 40; pass++) {
+    let moved = false;
+    for (const i of shown) {
+      const a = pts[i]!;
+      const b = box[i]!;
+      if (self) {
+        const ox = b.w / 2 + 34 - Math.abs(a.x - self.x);
+        const oy = b.h / 2 + 58 - Math.abs(a.y - self.y);
+        if (ox > 0 && oy > 0) {
+          moved = true;
+          if (ox < oy) a.x += a.x < self.x ? -ox : ox;
+          else a.y += a.y <= self.y ? -oy : oy;
         }
       }
-    for (let i = 0; i < pts.length; i++)
-      for (let j = i + 1; j < pts.length; j++) {
-        const a = pts[i]!;
-        const b = pts[j]!;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const d = Math.hypot(dx, dy);
-        const min = 96;
-        if (d < min) {
-          const ux = d ? dx / d : 1;
-          const uy = d ? dy / d : 0;
-          const push = (min - d) / 2;
-          a.x -= ux * push;
-          a.y -= uy * push;
-          b.x += ux * push;
-          b.y += uy * push;
+      for (const j of shown) {
+        if (j <= i) continue;
+        const o = pts[j]!;
+        const q = box[j]!;
+        const ox = (b.w + q.w) / 2 - Math.abs(a.x - o.x);
+        const oy = (b.h + q.h) / 2 - Math.abs(a.y - o.y);
+        if (ox <= 0 || oy <= 0) continue;
+        moved = true;
+        if (ox < oy) {
+          const s = a.x <= o.x ? -1 : 1;
+          a.x += (s * ox) / 2;
+          o.x -= (s * ox) / 2;
+        } else {
+          const s = a.y <= o.y ? -1 : 1;
+          a.y += (s * oy) / 2;
+          o.y -= (s * oy) / 2;
         }
       }
+    }
+    for (const i of shown) clampIn(i);
+    if (!moved) break;
   }
   pts.forEach((pt, i) => {
     const el = els[i];
     if (!el) return;
     el.style.visibility = pt.off ? 'hidden' : 'visible';
-    const half = el.offsetWidth / 2 + 4;
-    const x = Math.max(half, Math.min(size.w - half, pt.x));
-    const y = Math.max(120, Math.min(size.h - 130, pt.y));
-    el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, -50%)`;
   });
 }
 

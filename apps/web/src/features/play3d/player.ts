@@ -30,7 +30,7 @@ export function labelSprite(text: string, color: string): THREE.Sprite {
       g.fillRect(0, 88, w, 24);
       g.restore();
       g.fillStyle = LOOK.rubber;
-      g.font = `900 ${text.length > 2 ? 48 : 66}px "Arial Black", system-ui, sans-serif`;
+      g.font = `900 ${text.length > 2 ? 48 : 66}px Ruban, "Arial Black", system-ui, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(text, w / 2, 56, w - 44);

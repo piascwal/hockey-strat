@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TeamSide } from '@hockey-strat/engine';
-import { KIT, canvasTex, dice } from './look';
+import { KIT, canvasTex, dice, drawViper } from './look';
 
 /**
  * Les tissus des tenues, dessinés ici sans aucune image à télécharger. Chez nous : bleu nuit,
@@ -126,7 +126,7 @@ outgoingLight += (diffuseColor.rgb * 0.5 + vec3(0.05, 0.06, 0.09)) * rimF;
 function drawNumber(g: G, text: string, x: number, y: number, size: number, edge: string) {
   g.save();
   g.translate(x, y);
-  g.font = `900 ${size}px "Arial Black", Impact, system-ui, sans-serif`;
+  g.font = `900 ${size}px Ruban, "Arial Black", Impact, system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.lineJoin = 'miter';
@@ -140,7 +140,7 @@ function drawNumber(g: G, text: string, x: number, y: number, size: number, edge
   g.restore();
 }
 
-function jersey(team: TeamSide, text: string) {
+function jersey(team: TeamSide, text: string, name: string) {
   const k = KIT[team];
   return canvasTex(1536, 592, (g, w, h) => {
     g.fillStyle = k.main;
@@ -176,7 +176,15 @@ function jersey(team: TeamSide, text: string) {
       stripe(g, w, h, 0.9, 0.925, k.dark);
     }
     stripe(g, w, h, 0, 0.055, k.collar);
-    drawNumber(g, text, w * 0.75, h * 0.585, h * 0.4, k.edge);
+    drawNumber(g, text, w * 0.75, h * (name ? 0.63 : 0.59), h * (name ? 0.4 : 0.48), k.edge);
+    if (name) {
+      // Le prénom au-dessus du numéro, comme les grands.
+      g.font = `900 ${h * 0.115}px Ruban, "Arial Black", system-ui, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = k.second;
+      g.fillText(name.toUpperCase(), w * 0.75, h * 0.395, w * 0.3);
+    }
     // Lacet au col, devant.
     g.strokeStyle = k.trim;
     g.lineWidth = 6;
@@ -189,7 +197,12 @@ function jersey(team: TeamSide, text: string) {
       g.lineTo(w * 0.25 - 16, y + 18);
     }
     g.stroke();
-    drawNumber(g, text, w * 0.25 - 62, h * 0.47, h * 0.15, k.edge);
+    if (team === 'home') {
+      g.save();
+      g.translate(w * 0.25, h * 0.55);
+      drawViper(g, h * 0.17, k.second, k.dark, '#ffffff');
+      g.restore();
+    } else drawNumber(g, text, w * 0.25, h * 0.5, h * 0.26, k.edge);
   });
 }
 
@@ -243,8 +256,8 @@ function cached(key: string, make: () => THREE.Material) {
   return m;
 }
 
-export const jerseyCloth = (team: TeamSide, text: string) =>
-  cached(`${team}|${text}`, () => fabric(jersey(team, text), 110, 44));
+export const jerseyCloth = (team: TeamSide, text: string, name = '') =>
+  cached(`${team}|${text}|${name}`, () => fabric(jersey(team, text, name), 110, 44));
 export const limbCloth = (team: TeamSide, kind: 'sleeve' | 'sock') =>
   cached(`${team}|${kind}`, () => fabric(limb(team, kind), 40, 30, kind === 'sock' ? 0.9 : 0.8));
 export const pantsCloth = (team: TeamSide) =>

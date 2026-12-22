@@ -63,6 +63,7 @@ export const KIT: Record<TeamSide, Kit> = {
 
 /** Réglages de l'enfant : son numéro et la couleur du ruban de sa crosse. */
 export interface MyLook {
+  name?: string;
   number?: string;
   tape?: string;
 }
@@ -199,4 +200,62 @@ export function canvasTex(
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
+}
+
+/** Tête de vipère de face (dessin original) : museau en triangle, zigzag, crocs. */
+export function drawViper(
+  g: CanvasRenderingContext2D,
+  r: number,
+  main: string,
+  detail: string,
+  eyes: string = LOOK.sun,
+) {
+  g.save();
+  g.scale(r, r);
+  g.lineJoin = 'round';
+  const head = () => {
+    g.beginPath();
+    g.moveTo(0, -0.86);
+    g.bezierCurveTo(0.42, -0.86, 0.92, -0.55, 0.86, -0.14);
+    g.bezierCurveTo(0.8, 0.16, 0.5, 0.3, 0.4, 0.62);
+    g.quadraticCurveTo(0.22, 0.84, 0, 0.84);
+    g.quadraticCurveTo(-0.22, 0.84, -0.4, 0.62);
+    g.bezierCurveTo(-0.5, 0.3, -0.8, 0.16, -0.86, -0.14);
+    g.bezierCurveTo(-0.92, -0.55, -0.42, -0.86, 0, -0.86);
+  };
+  head();
+  g.fillStyle = main;
+  g.fill();
+  g.strokeStyle = detail;
+  g.lineWidth = 0.11;
+  g.beginPath();
+  for (const [x, y] of [
+    [0, -0.8],
+    [0.2, -0.62],
+    [-0.2, -0.42],
+    [0.2, -0.22],
+    [-0.2, -0.02],
+    [0, 0.12],
+  ] as const)
+    g.lineTo(x, y);
+  g.stroke();
+  for (const k of [-1, 1]) {
+    g.fillStyle = eyes;
+    g.beginPath();
+    g.moveTo(k * 0.22, 0.2);
+    g.quadraticCurveTo(k * 0.34, -0.12, k * 0.66, -0.16);
+    g.quadraticCurveTo(k * 0.56, 0.16, k * 0.22, 0.2);
+    g.fill();
+    g.fillStyle = LOOK.rubber;
+    g.beginPath();
+    g.ellipse(k * 0.43, 0.01, 0.045, 0.14, k * 0.5, 0, 7);
+    g.fill();
+    g.fillStyle = LOOK.tape;
+    g.beginPath();
+    g.moveTo(k * 0.12, 0.76);
+    g.lineTo(k * 0.34, 0.66);
+    g.lineTo(k * 0.2, 1.12);
+    g.fill();
+  }
+  g.restore();
 }
