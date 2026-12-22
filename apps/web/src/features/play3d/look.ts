@@ -156,20 +156,105 @@ export function shell(
   return g;
 }
 
-/** Peint une pièce d'une couleur unie, prête à être soudée à d'autres. */
-export function paint(g: THREE.BufferGeometry, color: THREE.ColorRepresentation) {
-  const out = g.index ? g.toNonIndexed() : g.clone();
+/** Nappe ouverte (paupière, bouche, iris…), tournée vers l'extérieur vu de `from`. */
+export function patch(
+  nu: number,
+  nv: number,
+  f: (u: number, v: number, out: THREE.Vector3) => void,
+  from = new THREE.Vector3(),
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const p = new THREE.Vector3();
+  for (let j = 0; j <= nv; j++)
+    for (let i = 0; i <= nu; i++) {
+      f(i / nu, j / nv, p);
+      pos.push(p.x, p.y, p.z);
+      if (i < nu && j < nv) {
+        const a = j * (nu + 1) + i;
+        idx.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const n = g.getAttribute('normal');
+  let out = 0;
+  for (let i = 0; i < n.count; i++)
+    out +=
+      n.getX(i) * (pos[i * 3]! - from.x) +
+      n.getY(i) * (pos[i * 3 + 1]! - from.y) +
+      n.getZ(i) * (pos[i * 3 + 2]! - from.z);
+  if (out < 0) {
+    g.setIndex(idx.map((_, i) => idx[i - (i % 3) + [0, 2, 1][i % 3]!]!));
+    g.computeVertexNormals();
+  }
+  return g;
+}
+
+type Tint = THREE.ColorRepresentation | ((p: THREE.Vector3, i: number) => THREE.Color);
+
+/** Peint une pièce (couleur unie, ou choisie point par point), prête à être soudée à d'autres. */
+export function paint(g: THREE.BufferGeometry, color: Tint) {
+  const out = g.clone();
+  out.clearGroups();
   for (const k of Object.keys(out.attributes))
     if (k !== 'position' && k !== 'normal') out.deleteAttribute(k);
-  const c = new THREE.Color(color);
-  const n = out.getAttribute('position').count;
+  const pos = out.getAttribute('position');
+  const n = pos.count;
   const col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+  const flat = typeof color === 'function' ? null : new THREE.Color(color);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < n; i++)
+    (
+      flat ??
+      (color as (p: THREE.Vector3, i: number) => THREE.Color)(p.fromBufferAttribute(pos, i), i)
+    ).toArray(col, i * 3);
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // Toutes les pièces partagent leurs sommets : moins de calculs pour le téléphone.
+  if (!out.index) out.setIndex(Array.from({ length: n }, (_, i) => i));
   return out;
 }
 
 export const weld = (parts: THREE.BufferGeometry[]) => mergeGeometries(parts)!;
+
+/**
+ * Pièce qui change de forme : `build(k)` donne la forme de repos (k = -1) puis chaque variante,
+ * avec les mêmes sommets. `kinds` liste les variantes qui la concernent.
+ */
+export interface Living {
+  build: (k: number) => THREE.BufferGeometry;
+  color: Tint;
+  kinds: readonly number[];
+}
+
+/** Soude des pièces fixes et des pièces vivantes ; `count` variantes, mélangées par l'écran. */
+export function weldLiving(
+  fixed: THREE.BufferGeometry[],
+  living: Living[],
+  count: number,
+): THREE.BufferGeometry {
+  const rest = living.map((l) => paint(l.build(-1), l.color));
+  const g = weld([...fixed, ...rest]);
+  const total = g.getAttribute('position').count;
+  const start = fixed.reduce((n, f) => n + f.getAttribute('position').count, 0);
+  g.morphAttributes.position = Array.from({ length: count }, (_, k) => {
+    const d = new Float32Array(total * 3);
+    let o = start * 3;
+    living.forEach((l, i) => {
+      const a = rest[i]!.getAttribute('position').array;
+      if (l.kinds.includes(k)) {
+        const b = l.build(k).getAttribute('position').array;
+        for (let j = 0; j < a.length; j++) d[o + j] = b[j]! - a[j]!;
+      }
+      o += a.length;
+    });
+    return new THREE.BufferAttribute(d, 3);
+  });
+  g.morphTargetsRelative = true;
+  return g;
+}
 
 /** Déplace, tourne et met à l'échelle une pièce (dans cet ordre inverse), sans copie. */
 export function placed(
