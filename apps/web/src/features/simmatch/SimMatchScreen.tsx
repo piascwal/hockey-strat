@@ -19,7 +19,7 @@ import { Icon } from '../../shared/ui/Icon';
 import { ChoiceLayer } from '../play/ChoiceLayer';
 import { GRADE_COLORS } from '../play/grades';
 import { GradeStamp } from '../play/GradeStamp';
-import { ViewSwitch, useViewMode } from '../play3d/viewMode';
+import { LiveViews, ViewSwitch, useViewMode } from '../play3d/viewMode';
 import { OUTCOMES, SIM_RULES, SIM_SITUATIONS } from '../../content/sim/match';
 import { buildTurn } from '../../content/sim/turn';
 
@@ -241,26 +241,29 @@ export function SimMatchScreen({ onBack }: { onBack(): void }) {
           )
         )}
 
-        {viewMode === 'top' ? (
-          <Board
-            surface={timeline.surface}
-            view={view}
-            focus={focus}
-            panWithOneFinger
-            onTap={() => phase !== 'choosing' && phase !== 'result' && playback.toggle()}
-          >
-            <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
-            {phase === 'choosing' && (
-              <ChoiceLayer choices={choices} from={from} frame={frame} onChoose={choose} />
-            )}
-          </Board>
-        ) : (
-          <div className="board-3d">
+        <LiveViews
+          mode={viewMode}
+          top={
+            <Board
+              surface={timeline.surface}
+              view={view}
+              focus={focus}
+              panWithOneFinger
+              onTap={() => phase !== 'choosing' && phase !== 'result' && playback.toggle()}
+            >
+              <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
+              {phase === 'choosing' && (
+                <ChoiceLayer choices={choices} from={from} frame={frame} onChoose={choose} />
+              )}
+            </Board>
+          }
+          three={(mode, active) => (
             <Suspense fallback={<div className="board-3d-loading">Chargement de la 3D…</div>}>
               <View3D
                 timeline={timeline}
                 frame={frame}
-                mode={viewMode}
+                mode={mode}
+                active={active}
                 choices={phase === 'choosing' ? choices : undefined}
                 onChoose={choose}
                 onTap={() => phase !== 'choosing' && phase !== 'result' && playback.toggle()}
@@ -269,8 +272,8 @@ export function SimMatchScreen({ onBack }: { onBack(): void }) {
                 markers={[]}
               />
             </Suspense>
-          </div>
-        )}
+          )}
+        />
         <ViewSwitch mode={viewMode} onChange={setViewMode} className="floating-view" />
         <GoalBurst events={timeline.events} time={state.time} />
       </div>

@@ -35,6 +35,8 @@ export interface View3DProps {
   timeline: Timeline;
   frame: Frame;
   mode: View3DMode;
+  /** Faux quand une autre vue est affichée : la 3D reste prête pour y revenir aussitôt. */
+  active?: boolean;
   extras?: readonly ExtraFrame[];
   choices?: readonly PlayChoice[];
   onChoose?(c: PlayChoice): void;
@@ -57,6 +59,7 @@ export default function View3D({
   timeline,
   frame,
   mode,
+  active = true,
   extras = NO_EXTRAS,
   choices = NO_CHOICES,
   onChoose,
@@ -87,6 +90,13 @@ export default function View3D({
     playZoom.current = zoom.current;
     setZoom(1);
   }, [choiceKey]);
+  // Changer de vue pendant un choix : la nouvelle vue s'ouvre bien cadrée.
+  useEffect(() => {
+    if (!choiceKey) return;
+    setYaw(0);
+    setZoom(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, active]);
   useEffect(() => {
     playZoom.current = 1;
     setYaw(0);
@@ -136,6 +146,7 @@ export default function View3D({
         surface={timeline.surface}
         lookTo={lookTo}
         eyes={mode === 'eyes'}
+        active={active}
         yaw={yaw}
         choices={choices}
         focusId={focusId}
@@ -156,7 +167,7 @@ export default function View3D({
         </button>
       )}
       {/* Pendant un choix, la caméra voit déjà tout d'en haut : la glace reste dégagée. */}
-      {!choices.length && (
+      {active && !choices.length && (
         <MiniMap
           frame={frame}
           extras={extras}
@@ -180,6 +191,7 @@ interface StageProps {
   surface: Timeline['surface'];
   lookTo: Vec2;
   eyes: boolean;
+  active: boolean;
   yaw: number;
   choices: readonly PlayChoice[];
   focusId?: string;
@@ -243,6 +255,7 @@ function Stage(props: StageProps) {
   }, [choiceKey]);
   const choiceRef = useRef({ shot, picked, shown });
   choiceRef.current = { shot, picked, shown };
+  const layoutRef = useRef<ChoiceLayout | null>(null);
   const stemRefs = useRef<(SVGLineElement | null)[]>([]);
 
   // Création de la scène et boucle de rendu (la caméra glisse en continu).
@@ -261,6 +274,12 @@ function Stage(props: StageProps) {
       let raf = 0;
       const loop = (now: number) => {
         const p = propsRef.current;
+        raf = requestAnimationFrame(loop);
+        // Vue de dessus affichée : la 3D reste prête, sans rien calculer.
+        if (!p.active) {
+          rink.snap();
+          return;
+        }
         const { shot, picked, shown } = choiceRef.current;
         const insets = insetsFor(sizeRef.current);
         rink.render(
@@ -278,10 +297,19 @@ function Stage(props: StageProps) {
           },
           now,
         );
+        host.classList.toggle('flying', !!shot && !rink.arrived);
         if (shot)
-          placeChoices(rink, p, shot.aims, bubbleRefs.current, stemRefs.current, sizeRef.current);
+          placeChoices(
+            rink,
+            p,
+            shot.aims,
+            picked,
+            layoutRef,
+            bubbleRefs.current,
+            stemRefs.current,
+            sizeRef.current,
+          );
         placeEdgeMarkers(rink, p, markerRefs.current, sizeRef.current);
-        raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
       return () => {
@@ -337,7 +365,8 @@ function Stage(props: StageProps) {
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
-    if (Math.abs(dx) > 6 && !d.moved) {
+    // Pendant un choix, un doigt qui tremble ne doit pas faire tourner la caméra.
+    if (Math.abs(dx) > (props.choices.length ? 14 : 6) && !d.moved) {
       d.moved = gesture.current = true;
       // La souris peut sortir de l'écran en glissant ; un doigt reste attaché tout seul.
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -453,52 +482,115 @@ function Stage(props: StageProps) {
 /** Demi-largeur (m) et hauteur (m) d'un joueur, pour ne pas poser un palet sur lui. */
 const BODY = { half: 0.55, height: 1.55 };
 
-/** Pose les palets (DOM) là où mène chaque choix, reliés à leur arrivée s'il a fallu les décaler. */
-function placeChoices(
+/** Places des palets à l'écran, calculées une fois par cadrage. */
+interface ChoiceLayout {
+  frame: object;
+  /** Place de chaque palet quand la caméra est posée, et écart avec son arrivée. */
+  spots: { x: number; y: number; dx: number; dy: number }[];
+  bodies: Rect[];
+  name: { id: string; dx: number; dy: number } | null;
+}
+
+/** Point de la glace à l'écran ; hors champ, ramené au bord dans sa direction. */
+function onScreen(rink: Rink3D, pos: Vec2, size: { w: number; h: number }, rest: boolean) {
+  const n = rink.projectNdc(pos, 0, rest);
+  const half = PUCK_PX / 2;
+  const x0 = SCREEN_EDGE.left + half;
+  const x1 = size.w - SCREEN_EDGE.right - half;
+  const y0 = SCREEN_EDGE.top + half;
+  const y1 = size.h - SCREEN_EDGE.bottom - half;
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const dx = ((n.x + 1) / 2) * size.w - cx;
+  const dy = ((1 - n.y) / 2) * size.h - cy;
+  const far = Math.max(Math.abs(dx) / (x1 - cx), Math.abs(dy) / (y1 - cy), 1e-6);
+  const k = n.behind ? 1 / far : Math.min(1, 1 / far);
+  return { x: cx + dx * k, y: cy + dy * k };
+}
+
+function layoutChoices(
   rink: Rink3D,
+  frame: object,
   p: StageProps,
   aims: readonly ChoiceAim[],
-  els: (HTMLButtonElement | null)[],
-  stems: (SVGLineElement | null)[],
   size: { w: number; h: number },
-) {
-  const at = (pos: Vec2, h = 0) => rink.project(pos, h, size.w, size.h) ?? { x: -999, y: -999 };
-  const bodies: Rect[] = Object.values(p.frame.players).map(({ pos }) => {
-    const feet = at(pos);
-    const head = at(pos, BODY.height);
-    const h = Math.abs(feet.y - head.y) + 10;
-    return { x: (feet.x + head.x) / 2, y: (feet.y + head.y) / 2, w: h * BODY.half * 1.5, h };
+): ChoiceLayout {
+  const bodies: Rect[] = Object.entries(p.frame.players).flatMap(([id, { pos }]) => {
+    if (p.eyes && id === p.focusId) return [];
+    const a = rink.projectNdc(pos, 0, true);
+    const b = rink.projectNdc(pos, BODY.height, true);
+    if (a.behind || b.behind) return [];
+    const h = (Math.abs(a.y - b.y) / 2) * size.h + 10;
+    const x = ((a.x + b.x) / 2 + 1) / 2;
+    const y = (1 - (a.y + b.y) / 2) / 2;
+    return [{ x: x * size.w, y: y * size.h, w: h * BODY.half * 1.5, h }];
   });
-  const targets = aims.map((a) => at(a.to));
-  // La place dépend du palet seul : toucher un choix ne fait pas bouger les autres.
+  const targets = aims.map((a) => onScreen(rink, a.to, size, true));
   const spots = placePucks(
     targets,
     aims.map(() => ({ w: PUCK_PX, h: PUCK_PX })),
     bodies,
     size,
     SCREEN_EDGE,
-  );
+  ).map((s, i) => ({ ...s, dx: s.x - targets[i]!.x, dy: s.y - targets[i]!.y }));
+  return { frame, spots, bodies, name: null };
+}
+
+/**
+ * Pose les palets (DOM) là où mène chaque choix. Leur place est décidée une seule fois : ensuite
+ * ils ne bougent que si l'enfant tourne ou zoome lui-même, collés à la glace, sans jamais sauter.
+ */
+function placeChoices(
+  rink: Rink3D,
+  p: StageProps,
+  aims: readonly ChoiceAim[],
+  picked: string | null,
+  cache: { current: ChoiceLayout | null },
+  els: (HTMLButtonElement | null)[],
+  stems: (SVGLineElement | null)[],
+  size: { w: number; h: number },
+) {
+  const key = rink.choiceFrame;
+  if (!key) return;
+  if (cache.current?.frame !== key) cache.current = layoutChoices(rink, key, p, aims, size);
+  const layout = cache.current;
+  const half = PUCK_PX / 2;
   aims.forEach((a, i) => {
     const el = els[i];
-    const s = spots[i]!;
-    const t = targets[i]!;
+    const rest = layout.spots[i]!;
+    const live = onScreen(rink, a.to, size, false);
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    const s = {
+      x: Math.round(
+        clamp(live.x + rest.dx, SCREEN_EDGE.left + half, size.w - SCREEN_EDGE.right - half),
+      ),
+      y: Math.round(
+        clamp(live.y + rest.dy, SCREEN_EDGE.top + half, size.h - SCREEN_EDGE.bottom - half),
+      ),
+    };
     if (el) {
       el.style.transform = `translate(${s.x}px, ${s.y}px)`;
       const name = el.children[1] as HTMLElement | undefined;
-      if (name) {
-        // Le nom se met du côté du palet qui cache le moins les joueurs et les autres choix.
+      if (name && picked === a.id) {
         const box = { w: name.offsetWidth, h: name.offsetHeight };
-        const others = spots
-          .filter((_, j) => j !== i)
-          .map((o) => ({ ...o, w: PUCK_PX, h: PUCK_PX }));
-        const n = placeName(s, PUCK_PX, box, [...bodies, ...others], size, SCREEN_EDGE);
-        name.style.transform = `translate(${n.x - s.x}px, ${n.y - s.y}px) translate(-50%, -50%)`;
+        if (layout.name?.id !== a.id) {
+          // Le nom se met du côté du palet qui cache le moins les joueurs et les autres choix.
+          const others = layout.spots
+            .filter((_, k) => k !== i)
+            .map((o) => ({ x: o.x, y: o.y, w: PUCK_PX, h: PUCK_PX }));
+          const n = placeName(rest, PUCK_PX, box, [...layout.bodies, ...others], size, SCREEN_EDGE);
+          layout.name = { id: a.id, dx: n.x - rest.x, dy: n.y - rest.y };
+        }
+        const x = clamp(s.x + layout.name.dx, 6 + box.w / 2, size.w - 6 - box.w / 2) - s.x;
+        name.style.transform = `translate(${x}px, ${layout.name.dy}px) translate(-50%, -50%)`;
       }
     }
     const line = stems[i];
     if (!line) return;
-    const far = Math.hypot(s.x - t.x, s.y - t.y) > PUCK_PX / 2;
+    const t = rink.project(a.to, 0, size.w, size.h);
+    const far = t && Math.hypot(rest.dx, rest.dy) > half;
     line.style.display = far && a.kind !== 'stay' ? '' : 'none';
+    if (!far) return;
     line.setAttribute('x1', `${s.x}`);
     line.setAttribute('y1', `${s.y}`);
     line.setAttribute('x2', `${t.x}`);

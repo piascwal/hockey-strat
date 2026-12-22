@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../shared/ui/Icon';
 
 /**
@@ -38,6 +38,35 @@ export function useViewMode(): [ViewMode, (m: ViewMode) => void] {
       saveViewMode(m);
     },
   ];
+}
+
+/**
+ * La vue de dessus et la 3D, prêtes toutes les deux : on passe de l'une à l'autre en pleine action
+ * sans rien relancer. La 3D n'est créée qu'à sa première ouverture, puis elle reste en place.
+ */
+export function LiveViews({
+  mode,
+  top,
+  three,
+}: {
+  mode: ViewMode;
+  top: ReactNode;
+  three(mode: View3DMode, active: boolean): ReactNode;
+}) {
+  const last = useRef<View3DMode | null>(null);
+  if (mode !== 'top') last.current = mode;
+  // Le code de la 3D arrive en avance : la première ouverture n'attend pas le réseau.
+  useEffect(() => void import('./View3D').catch(() => null), []);
+  return (
+    <div className="live-views">
+      {mode === 'top' && top}
+      {last.current && (
+        <div className={`board-3d ${mode === 'top' ? 'asleep' : ''}`}>
+          {three(last.current, mode !== 'top')}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const LABELS: Record<ViewMode, string> = {

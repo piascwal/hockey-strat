@@ -89,6 +89,31 @@ export interface SceneInput {
   zoom?: number;
 }
 
+/** Durée (s) du mouvement de caméra vers un choix. */
+const FLIGHT = 0.8;
+const UP = new THREE.Vector3(0, 1, 0);
+
+interface ChoiceHold {
+  points: readonly Vec2[];
+  eyes: boolean;
+  w: number;
+  h: number;
+  angle: number;
+  fov: number;
+  /** Cadrage en hauteur ; null dans ses yeux. */
+  fit: { pos: THREE.Vector3; look: THREE.Vector3 } | null;
+  from: { pos: THREE.Vector3; look: THREE.Vector3; fov: number };
+  /** Avancement du mouvement (0 à 1). */
+  t: number;
+}
+
+/** Écart d'angle le plus court (radians). */
+const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** Rejoint `to` en douceur et s'y arrête vraiment (sinon l'image tremble sans fin). */
+const settle = (v: number, to: number, k: number) =>
+  Math.abs(to - v) < 0.002 ? to : v + (to - v) * (1 - Math.exp(-k));
+
 export class Rink3D {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -320,29 +345,43 @@ export class Rink3D {
     }
     // La direction de la caméra tourne en douceur autour du joueur (jamais à travers lui),
     // puis on ajoute le regard tourné au doigt.
-    const ahead = Math.atan2(dy, dx);
-    const target = input.choice ? this.choiceAngle(input.choice, ahead) : ahead;
+    const target = Math.atan2(dy, dx);
     const jump = !this.snapped || dt === 0;
+    if (input.choice) {
+      this.holdChoice(input, input.choice, base, target, jump, dt);
+      return;
+    }
+    this.hold = null;
     if (jump) {
       this.angle = target;
       this.yaw = input.yaw;
       this.snapped = true;
     } else {
-      let diff = target - this.angle;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      this.angle += diff * (1 - Math.exp(-dt * 3));
+      this.angle += turn(this.angle, target) * (1 - Math.exp(-dt * 3));
       this.yaw += (input.yaw - this.yaw) * (1 - Math.exp(-dt * 12));
     }
-    const a = this.angle + this.yaw;
-    dx = Math.cos(a);
-    dy = Math.sin(a);
-    if (input.choice) {
-      this.fromAbove(input.choice, a, input.zoom ?? 1, jump, dt);
-      for (const [id, m] of this.players) m.setRole(id === input.focusId, false);
-      return;
+    const zoom = (this.zoom = input.zoom ?? 1);
+    const { pos, look, eyes } = this.follow(input.camera, base, this.angle + this.yaw, zoom);
+    this.setLens(this.playFov(), input.camera.back < 1 ? Math.max(1, zoom) : 1, dt, jump);
+    if (jump) {
+      this.camPos.copy(pos);
+      this.camLook.copy(look);
+    } else {
+      // Hauteur, recul (changement de caméra) : transition douce.
+      const k = 1 - Math.exp(-dt * 8);
+      this.camPos.lerp(pos, k);
+      this.camLook.lerp(look, k);
     }
-    const c = this.zoomed(input.camera, input.zoom ?? 1);
-    this.setLens(this.playFov(), c.back < 1 ? Math.max(1, input.zoom ?? 1) : 1, dt, jump);
+    this.aimCamera();
+    // Vue « dans ses yeux » : on ne voit plus que ses bras et sa crosse.
+    for (const [id, m] of this.players) m.setRole(id === input.focusId, eyes);
+  }
+
+  /** Où est la caméra quand elle suit un joueur, dans une direction et avec un zoom donnés. */
+  private follow(camera: CameraOptions, base: Vec2, a: number, zoom: number) {
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    const c = this.zoomed(camera, zoom);
     // Un peu au-dessus de l'épaule droite : le joueur ne cache pas le palet.
     const side = c.side ?? (c.back > 1 ? 0.8 : 0);
     const rx = -dy * side;
@@ -356,39 +395,114 @@ export class Rink3D {
       c.lookHeight ?? 0,
       base.y + dy * c.ahead + ry,
     );
-    if (jump) {
-      this.camPos.copy(pos);
-      this.camLook.copy(look);
-    } else {
-      // Hauteur, recul (changement de caméra) : transition douce.
-      const k = 1 - Math.exp(-dt * 8);
-      this.camPos.lerp(pos, k);
-      this.camLook.lerp(look, k);
-    }
-    this.aimCamera();
-    // Vue « dans ses yeux » : on ne voit plus que ses bras et sa crosse.
-    for (const [id, m] of this.players) m.setRole(id === input.focusId, c.back < 1);
+    return { pos, look, eyes: c.back < 1 };
   }
 
-  /** La caméra monte au-dessus du jeu et cadre tout ce qui compte pour choisir. */
-  private fromAbove(shot: ChoiceShot, angle: number, zoom: number, jump: boolean, dt: number) {
-    this.setLens(ABOVE_FOV, 1, dt, jump);
-    const fit = fitFromAbove(this.fitInput(shot, angle));
-    const look = new THREE.Vector3(fit.look.x, 0, fit.look.z);
-    // Pincer : s'approcher ou monter encore, sans changer l'angle.
-    const pos = new THREE.Vector3(fit.pos.x, fit.pos.y, fit.pos.z)
-      .sub(look)
-      .multiplyScalar(1 / THREE.MathUtils.clamp(zoom, 0.6, 2.2))
-      .add(look);
-    if (jump) {
-      this.camPos.copy(pos);
-      this.camLook.copy(look);
-    } else {
-      const k = 1 - Math.exp(-dt * 5);
-      this.camPos.lerp(pos, k);
-      this.camLook.lerp(look, k);
+  private hold: ChoiceHold | null = null;
+  private zoom = 1;
+  /** La caméra telle qu'elle sera une fois posée : sert à donner aux choix une place fixe. */
+  private restCam = new THREE.PerspectiveCamera();
+
+  /** Le cadrage du choix en cours ; un nouvel objet quand il change (vue, taille de l'écran). */
+  get choiceFrame(): object | null {
+    return this.hold;
+  }
+  /** La caméra est arrivée : les choix peuvent apparaître. */
+  get arrived(): boolean {
+    return !!this.hold && this.hold.t >= 1;
+  }
+
+  /**
+   * Pendant un choix, la caméra va se poser à un endroit calculé une seule fois, puis ne bouge
+   * plus toute seule. Glisser ou pincer la déplace autour de cet endroit.
+   */
+  private holdChoice(
+    input: SceneInput,
+    shot: ChoiceShot,
+    base: Vec2,
+    ahead: number,
+    jump: boolean,
+    dt: number,
+  ) {
+    const eyes = input.camera.back < 1;
+    const { w, h } = this.size;
+    const old = this.hold;
+    let hold = old;
+    if (
+      !hold ||
+      hold.points !== shot.points ||
+      hold.eyes !== eyes ||
+      hold.w !== w ||
+      hold.h !== h
+    ) {
+      // Écran redimensionné : même mouvement, nouveau cadrage. Sinon, on part d'où l'on est.
+      const same = !!old && old.points === shot.points && old.eyes === eyes;
+      const angle = eyes ? ahead : bestAngle(this.fitInput(shot, ahead));
+      const fit = eyes ? null : fitFromAbove(this.fitInput(shot, angle));
+      hold = {
+        points: shot.points,
+        eyes,
+        w,
+        h,
+        angle,
+        fov: eyes ? this.playFov() : ABOVE_FOV,
+        fit: fit && {
+          pos: new THREE.Vector3(fit.pos.x, fit.pos.y, fit.pos.z),
+          look: new THREE.Vector3(fit.look.x, 0, fit.look.z),
+        },
+        from: same
+          ? old.from
+          : { pos: this.camPos.clone(), look: this.camLook.clone(), fov: this.camera.fov },
+        t: same ? old.t : 0,
+      };
+      this.hold = hold;
+      const rest = this.choicePose(hold, input.camera, base, 0, 1);
+      this.restCam.fov = hold.fov;
+      this.restCam.aspect = this.camera.aspect;
+      this.restCam.position.copy(rest.pos);
+      this.restCam.lookAt(rest.look);
+      this.restCam.updateProjectionMatrix();
+      this.restCam.updateMatrixWorld();
     }
+    const wanted = input.zoom ?? 1;
+    if (jump) {
+      hold.t = 1;
+      this.yaw = input.yaw;
+      this.zoom = wanted;
+      this.snapped = true;
+    } else {
+      hold.t = Math.min(1, hold.t + dt / FLIGHT);
+      this.yaw = settle(this.yaw, input.yaw, dt * 12);
+      this.zoom = settle(this.zoom, wanted, dt * 12);
+    }
+    this.angle = hold.angle;
+    const goal = this.choicePose(hold, input.camera, base, this.yaw, this.zoom);
+    const k = THREE.MathUtils.smootherstep(hold.t, 0, 1);
+    this.camPos.lerpVectors(hold.from.pos, goal.pos, k);
+    this.camLook.lerpVectors(hold.from.look, goal.look, k);
+    this.camera.fov = hold.from.fov + (hold.fov - hold.from.fov) * k;
+    this.camera.zoom = eyes ? Math.max(1, this.zoom) : 1;
+    this.camera.updateProjectionMatrix();
     this.aimCamera();
+    for (const [id, m] of this.players) m.setRole(id === input.focusId, goal.eyes && hold.t > 0.6);
+  }
+
+  private choicePose(
+    hold: ChoiceHold,
+    camera: CameraOptions,
+    base: Vec2,
+    yaw: number,
+    zoom: number,
+  ) {
+    if (!hold.fit) return this.follow(camera, base, hold.angle + yaw, zoom);
+    // Vue en hauteur : on tourne autour du point regardé, et pincer rapproche ou éloigne.
+    const { pos, look } = hold.fit;
+    const arm = pos
+      .clone()
+      .sub(look)
+      .applyAxisAngle(UP, -yaw)
+      .multiplyScalar(1 / THREE.MathUtils.clamp(zoom, 0.6, 2.2));
+    return { pos: arm.add(look), look: look.clone(), eyes: false };
   }
 
   private fitInput(shot: ChoiceShot, angle: number): FitInput {
@@ -400,17 +514,6 @@ export class Rink3D {
       insets: shot.insets,
       surface: this.surface,
     };
-  }
-
-  private framed: { points: readonly Vec2[]; w: number; h: number; angle: number } | null = null;
-  /** Meilleure direction pour ce choix, calculée une fois (et quand l'écran pivote). */
-  private choiceAngle(shot: ChoiceShot, ahead: number): number {
-    const { w, h } = this.size;
-    const f = this.framed;
-    if (f && f.points === shot.points && f.w === w && f.h === h) return f.angle;
-    const angle = bestAngle(this.fitInput(shot, ahead));
-    this.framed = { points: shot.points, w, h, angle };
-    return angle;
   }
 
   private aimCamera() {
@@ -498,10 +601,11 @@ export class Rink3D {
   }
 
   /** Projection brute (-1..1) et indicateur « derrière la caméra ». */
-  projectNdc(p: Vec2, height: number): { x: number; y: number; behind: boolean } {
-    const v = at(p, height).applyMatrix4(this.camera.matrixWorldInverse);
+  projectNdc(p: Vec2, height: number, rest = false): { x: number; y: number; behind: boolean } {
+    const cam = rest ? this.restCam : this.camera;
+    const v = at(p, height).applyMatrix4(cam.matrixWorldInverse);
     const behind = v.z > 0;
-    const n = at(p, height).project(this.camera);
+    const n = at(p, height).project(cam);
     return { x: behind ? -n.x : n.x, y: behind ? -n.y : n.y, behind };
   }
 

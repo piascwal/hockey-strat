@@ -605,10 +605,17 @@ summary::-webkit-details-marker {
   background: var(--tape);
   color: var(--rubber);
 }
-/* Sur téléphone : seul le mot de la vue choisie reste écrit. */
+/* Sur téléphone : le nom de chaque vue reste écrit, sous son icône. */
 @media (max-width: 420px) {
-  .view-switch button:not(.on) span {
-    display: none;
+  .view-switch button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    height: 46px;
+    min-width: 56px;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 1.2;
   }
 }
 .view-switch.floating-view {
@@ -616,6 +623,20 @@ summary::-webkit-details-marker {
   left: 8px;
   bottom: 8px;
   z-index: 6;
+}
+.live-views {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 3D gardée prête derrière la vue de dessus. */
+.board-3d.asleep {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 .board-3d {
   position: relative;

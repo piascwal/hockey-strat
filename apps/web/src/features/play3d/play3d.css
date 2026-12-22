@@ -26,6 +26,11 @@
   z-index: 3;
   touch-action: none;
 }
+/* La caméra se déplace : les choix attendent qu'elle soit posée. */
+.flying .p3d-choice,
+.flying .p3d-stems {
+  visibility: hidden;
+}
 .p3d-choice-puck {
   position: absolute;
   left: 3px;
