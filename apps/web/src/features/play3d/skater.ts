@@ -133,8 +133,9 @@ const sock = () =>
     const d = v; // 0 = genou, 1 = cheville
     const r = table(
       [
-        [0, 0.092],
-        [0.12, 0.098],
+        [0, 0.002], // genou fermé et arrondi
+        [0.045, 0.066],
+        [0.14, 0.098],
         [0.45, 0.085],
         [0.8, 0.068],
         [1, 0.072],
@@ -610,7 +611,7 @@ function catcher(team: TeamSide): THREE.BufferGeometry {
 /** Manche : un tube de tissu qui suit épaule → coude → poignet, recalculé à chaque image. */
 class Sleeve {
   static readonly NU = 16;
-  static readonly NV = 14;
+  static readonly NV = 22;
   readonly mesh: THREE.Mesh;
   private pos: THREE.BufferAttribute;
   private nor: THREE.BufferAttribute;
@@ -667,7 +668,9 @@ class Sleeve {
       s.crossVectors(ref, t).normalize();
       w.crossVectors(t, s);
       const folds = 0.004 * Math.sin(v * 30) * smooth(0.25, 0.5, v);
-      const r = (0.1 - 0.03 * v + 0.012 * Math.sin(v * Math.PI) + folds) * this.wide;
+      // Épaule fermée et ronde : aucun trou visible entre la manche et le maillot.
+      const cap = v < 0.22 ? Math.sqrt(1 - (1 - v / 0.22) ** 2) : 1;
+      const r = (0.1 - 0.03 * v + 0.012 * Math.sin(v * Math.PI) + folds) * this.wide * cap;
       for (let i = 0; i <= NU; i++, k++) {
         const q = (i / NU) * Math.PI * 2;
         n.set(0, 0, 0).addScaledVector(s, Math.cos(q)).addScaledVector(w, Math.sin(q));

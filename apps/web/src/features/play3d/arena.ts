@@ -629,6 +629,23 @@ export function buildHall(s: SurfaceSpec): THREE.Group {
     const pts = Array.from({ length: 60 }, (_, i) => vault(s, path.at((i / 60) * path.length), k));
     ribs.push(paint(tubeAlong(pts, 0.08, 120, 5, true), LOOK.woodDark));
   }
+  // Poutre faîtière : tous les arcs s'y rejoignent.
+  const half = s.width / 2;
+  const top = WALL_TOP + 5.25;
+  const ridge = [half - 0.3, s.length / 2, s.length - half + 0.3];
+  ribs.push(
+    paint(
+      tubeAlong(
+        ridge.map((x) => new THREE.Vector3(x, top, half)),
+        0.32,
+        8,
+        8,
+      ),
+      LOOK.woodDark,
+    ),
+  );
+  for (const x of [ridge[0]!, ridge[2]!])
+    ribs.push(paint(placed(new THREE.SphereGeometry(0.5, 12, 8), [x, top, half]), LOOK.woodDark));
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   g.add(new THREE.Mesh(weld(ribs), new THREE.MeshLambertMaterial({ vertexColors: true })));
   g.add(new THREE.Mesh(weld(bulbs), glow));
