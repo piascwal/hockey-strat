@@ -324,7 +324,11 @@ function Stage(props: StageProps) {
               markerRefs.current.set(r.id, el);
             }}
             className="p3d-edge"
-            style={{ background: TEAM_COLORS[r.team].fill }}
+            style={{
+              background: TEAM_COLORS[r.team].fill,
+              color: TEAM_COLORS[r.team].ink,
+              borderColor: TEAM_COLORS[r.team].edge,
+            }}
           >
             <span className="p3d-edge-arrow">➜</span>
             {r.label}
@@ -577,7 +581,7 @@ function MiniMap({
             cy={d.pos.y * s}
             r={d.id === focusId ? 3.6 : 2.6}
             fill={d.id === focusId ? FOCUS_COLOR : TEAM_COLORS[d.team].fill}
-            stroke={d.id === focusId ? '#10233d' : 'white'}
+            stroke={d.id === focusId ? '#10233d' : TEAM_COLORS[d.team].edge}
             strokeWidth={0.8}
           />
         ))}

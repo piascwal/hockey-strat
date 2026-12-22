@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SurfaceSpec } from '@hockey-strat/engine';
 import { FIRST_ROW, ROWS, ROW_DEPTH, ring, rowHeight } from './arena';
-import { KIT, LOOK, canvasTex, dice, paint, placed, weld } from './look';
+import { LOOK, canvasTex, dice, paint, placed, weld } from './look';
 
 /**
  * Le public : des parents, des grands-parents et des copains en doudoune, bonnet à pompon et
@@ -183,7 +183,7 @@ const COATS = [
 ];
 /** Bonnets et écharpes : surtout aux couleurs du club. */
 const CLUB = LOOK.navySoft;
-const WOOLS = [CLUB, LOOK.orange, CLUB, LOOK.orange, LOOK.tape, LOOK.tape, KIT.away.main];
+const WOOLS = [CLUB, LOOK.orange, CLUB, LOOK.orange, LOOK.tape, LOOK.tape, LOOK.silver];
 const SKINS = ['#ffd9bd', '#f3bf98', '#e0a980', '#b87a4e', '#7c4c30'];
 
 /** Pancartes en carton tenues par quelques supporters. */

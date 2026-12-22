@@ -228,12 +228,17 @@ const Star = hockeyIcon(
 );
 
 /** Pion de joueur (rond plein) : la couleur reprend celle de l'équipe sur la glace. */
-function playerToken(fill: string, displayName: string): IconComponent {
+function playerToken(fill: string, displayName: string, edge = '#fff'): IconComponent {
   return hockeyIcon(
     () => (
       <>
-        <circle cx="12" cy="12" r="7.5" fill={fill} stroke="#fff" strokeWidth={1.5} />
-        <path d="M20 12l-2.2-2v4z" fill={fill} stroke={fill} strokeWidth={1} />
+        <circle cx="12" cy="12" r="7.5" fill={fill} stroke={edge} strokeWidth={1.5} />
+        <path
+          d="M20 12l-2.2-2v4z"
+          fill={edge === '#fff' ? fill : edge}
+          stroke={edge === '#fff' ? fill : edge}
+          strokeWidth={1}
+        />
       </>
     ),
     displayName,
@@ -319,7 +324,7 @@ const ICONS = {
   pass: PassArrow,
   shot: ShotArrow,
   ally: playerToken('#101C47', 'Ally'),
-  opponent: playerToken('#C8102E', 'Opponent'),
+  opponent: playerToken('#FFFFFF', 'Opponent', '#1A1B20'),
   me: Me,
 } satisfies Record<string, IconComponent>;
 

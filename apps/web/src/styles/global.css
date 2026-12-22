@@ -1490,6 +1490,7 @@ summary::-webkit-details-marker {
   background: var(--home);
 }
 .sim-them {
+  color: var(--away-ink);
   background: var(--away);
 }
 .sim-score small {

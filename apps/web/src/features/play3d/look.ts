@@ -13,6 +13,7 @@ export const LOOK = {
   orange: '#ff4014',
   tape: '#fbfaf4',
   rubber: '#1a1b20',
+  goalRed: '#c8102e',
   silver: '#b2b3b6',
   sun: '#ffc46b',
   wood: '#d9a566',
@@ -28,6 +29,7 @@ export interface Kit {
   second: string;
   dark: string;
   trim: string;
+  number: string;
   /** Contour des numéros. */
   edge: string;
   collar: string;
@@ -35,7 +37,7 @@ export interface Kit {
   helmet: string;
 }
 
-/** Bleu nuit et orange, écailles de serpent (nous) ; rouge carmin et blanc (eux). */
+/** Bleu nuit et orange, écailles de serpent (nous) ; blanc et noir (eux). */
 export const KIT: Record<TeamSide, Kit> = {
   home: {
     main: '#16245a',
@@ -43,21 +45,23 @@ export const KIT: Record<TeamSide, Kit> = {
     second: LOOK.orange,
     dark: LOOK.navy,
     trim: '#ffffff',
+    number: '#ffffff',
     edge: LOOK.orange,
     collar: LOOK.navy,
     pants: '#13204f',
     helmet: '#f7f8fa',
   },
   away: {
-    main: '#c8102e',
-    soft: '#d8344e',
-    second: '#ffffff',
-    dark: '#5d0716',
-    trim: '#ffffff',
-    edge: '#5d0716',
-    collar: '#5d0716',
-    pants: '#7d0a1d',
-    helmet: '#a50d26',
+    main: '#ffffff',
+    soft: '#e6e8ec',
+    second: '#9aa0ad',
+    dark: '#1a1b20',
+    trim: '#1a1b20',
+    number: '#1a1b20',
+    edge: '#c3c8d2',
+    collar: '#1a1b20',
+    pants: '#1f2127',
+    helmet: '#24262d',
   },
 };
 
@@ -66,6 +70,8 @@ export interface MyLook {
   name?: string;
   number?: string;
   tape?: string;
+  /** « Moi » : garçon aux cheveux cuivrés mi-longs, mèche devant les yeux. */
+  hero?: boolean;
 }
 
 /** Tirage stable : le même joueur garde toujours la même tête. */

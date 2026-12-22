@@ -86,9 +86,9 @@ export class ReachZone3D {
   update(pos: Vec2, threat: boolean, warning: boolean) {
     this.group.position.set(pos.x, 0, pos.y);
     const c = TEAM_COLORS[this.team];
-    this.discMat.color.set(threat ? '#d63a3a' : c.fill);
+    this.discMat.color.set(threat ? '#c8102e' : c.line);
     this.discMat.opacity = threat ? 0.95 : 0.6;
-    this.dashMat.color.set(warning ? '#ff8a1f' : c.fill);
+    this.dashMat.color.set(warning ? '#ff8a1f' : c.line);
     this.dashMat.opacity = warning ? 1 : 0.55;
   }
 }

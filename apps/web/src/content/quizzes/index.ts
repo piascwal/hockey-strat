@@ -40,7 +40,7 @@ export const quizDefender = scenario({
             icon: 'arrow-up',
             label: 'Je fonce tout droit',
             correct: false,
-            feedback: 'Tu entres dans le cercle rouge : sa crosse touche le palet !',
+            feedback: 'Tu entres dans son cercle : sa crosse touche le palet !',
             outcome: outcome('qd-b', [
               {
                 title: 'Tout droit…',

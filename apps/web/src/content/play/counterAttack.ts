@@ -86,8 +86,7 @@ export const counterAttack: PlayTree = {
             icon: 'carry',
             at: P(20.5, 18.2),
             grade: 'bad',
-            explanation:
-              'Tout droit, tu entres dans le cercle rouge : sa crosse peut toucher le palet.',
+            explanation: 'Tout droit, tu entres dans son cercle : sa crosse peut toucher le palet.',
             next: 'X1',
           },
         ],

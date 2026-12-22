@@ -245,6 +245,7 @@ function cuff(team: TeamSide): THREE.BufferGeometry {
 
 const SKINS = ['#ffd9bd', '#f3bf98', '#d99a6c', '#a9693f', '#74452b'];
 const HAIRS = ['#2a1b14', '#5b3520', '#a4602c', '#e0b04e', '#c2452a', '#15131a'];
+const COPPER = '#b4561f';
 const EYES = ['#3a2417', '#2d6fa3', '#3f7a48', '#241b1a'];
 
 /** Point d'une coque : azimut `a` (0 = devant), angle depuis le sommet `t`. */
@@ -292,15 +293,82 @@ interface Head {
   shiny: THREE.BufferGeometry;
 }
 
+/** Mèche : un brin souple qui s'affine jusqu'à la pointe. */
+function strand(pts: THREE.Vector3[], r: number, color: THREE.ColorRepresentation) {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const seg = 10;
+  const sides = 6;
+  const g = new THREE.TubeGeometry(curve, seg, r, sides);
+  const p = g.getAttribute('position');
+  const v = V(0, 0, 0);
+  for (let i = 0; i <= seg; i++) {
+    const c = curve.getPointAt(i / seg);
+    const k = Math.max(0.04, 1 - Math.pow(i / seg, 2.6));
+    for (let j = 0; j <= sides; j++) {
+      const n = i * (sides + 1) + j;
+      v.fromBufferAttribute(p, n).sub(c).multiplyScalar(k).add(c);
+      p.setXYZ(n, v.x, v.y, v.z);
+    }
+  }
+  g.computeVertexNormals();
+  return paint(g, color);
+}
+
+/**
+ * Cheveux de « Moi » : cuivrés, mi-longs. Ils dépassent un peu du casque sur la nuque et les
+ * côtés, et une longue frange tombe devant les yeux, entre le visage et la grille.
+ */
+function heroHair(roll: () => number): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const tone = () =>
+    new THREE.Color(COPPER).offsetHSL(0.012 * (roll() - 0.5), 0, 0.09 * (roll() - 0.45));
+  const n = 26;
+  for (let i = 0; i < n; i++) {
+    const a = rad(82 + (196 * i) / (n - 1));
+    const at = (t: number, k: number, da = 0) =>
+      onHead(a + da, rad(t), [0.156 * k, 0.162, 0.148 * k]);
+    const long = 7 * roll();
+    const turn = (roll() - 0.5) * 0.16;
+    // La pointe rebique vers l'extérieur.
+    out.push(
+      strand(
+        [at(98, 1), at(116, 1.05), at(130 + long, 1.02, turn), at(141 + long, 1.2, turn * 1.6)],
+        0.021,
+        tone(),
+      ),
+    );
+  }
+  // Frange balayée d'un côté : [azimut de départ, azimut et angle de la pointe, épaisseur].
+  for (const [a0, a1, t1, r] of [
+    [-40, -47, 103, 0.014],
+    [-27, -36, 99, 0.014],
+    [-14, -25, 96, 0.013],
+    [-3, -11, 98, 0.014],
+    [9, -1, 91, 0.012],
+    [20, 11, 94, 0.013],
+    [33, 27, 86, 0.013],
+    [44, 43, 97, 0.014],
+  ] as const) {
+    const at = (k: number, lift: number) =>
+      onHead(rad(a0 + (a1 - a0) * k * k), rad(56 + (t1 - 56) * k), [
+        0.152 + lift,
+        0.158,
+        0.146 + lift,
+      ]);
+    out.push(strand([at(0, 0), at(0.35, 0.012), at(0.7, 0.012), at(1, 0.006)], r, tone()));
+  }
+  return out;
+}
+
 /** Visage, cheveux, casque et grille : chaque enfant a le sien. */
-function buildHead(team: TeamSide, seed: string, goalie: boolean): Head {
+function buildHead(team: TeamSide, seed: string, goalie: boolean, hero = false): Head {
   const c = KIT[team];
   const roll = dice(hash(seed));
   const pick = <T>(list: readonly T[]) => list[Math.floor(roll() * list.length)]!;
-  const skin = new THREE.Color(pick(SKINS));
-  const hair = pick(HAIRS);
-  const eye = pick(EYES);
-  const style = Math.floor(roll() * 4);
+  const skin = new THREE.Color(hero ? SKINS[0] : pick(SKINS));
+  const hair = hero ? COPPER : pick(HAIRS);
+  const eye = hero ? EYES[0]! : pick(EYES);
+  const style = hero ? 4 : Math.floor(roll() * 4);
   const soft: THREE.BufferGeometry[] = [];
   const add = (g: THREE.BufferGeometry, color: THREE.ColorRepresentation) =>
     soft.push(paint(g, color));
@@ -335,7 +403,7 @@ function buildHead(team: TeamSide, seed: string, goalie: boolean): Head {
   );
   add(tubeAlong(grin, 0.0055, 12, 6), '#8d2f2b');
   // Taches de rousseur.
-  if (roll() < 0.4)
+  if (!hero && roll() < 0.4)
     for (let i = 0; i < 8; i++) {
       const a = (i < 4 ? -1 : 1) * (22 + roll() * 20);
       add(
@@ -367,7 +435,8 @@ function buildHead(team: TeamSide, seed: string, goalie: boolean): Head {
     );
     add(placed(ball(0.037, 9, 7), [-0.25, -0.25, 0.02], [1, 1.3, 1]), hair);
   }
-  const locks = style === 1 ? 15 : style === 3 ? 13 : 9;
+  if (hero) for (const g of heroHair(roll)) soft.push(g);
+  const locks = hero ? 0 : style === 1 ? 15 : style === 3 ? 13 : 9;
   for (let i = 0; i < locks; i++) {
     const a = rad(100 + (160 * i) / (locks - 1));
     const p = onHead(a, rad(112 + roll() * 5), [0.158, 0.16, 0.148]);
@@ -429,9 +498,9 @@ function paintMask(g: THREE.BufferGeometry, team: TeamSide) {
   const c = KIT[team];
   const p = g.getAttribute('position');
   const col = g.getAttribute('color');
-  const base = new THREE.Color(c.main);
+  const base = new THREE.Color(team === 'home' ? c.main : c.second);
   const dark = new THREE.Color(c.dark);
-  const club = new THREE.Color(c.second);
+  const club = new THREE.Color(team === 'home' ? c.second : c.dark);
   const white = new THREE.Color(LOOK.tape);
   // Une couleur par facette : le bord du motif reste net.
   for (let i = 0; i < p.count; i += 3) {
@@ -523,7 +592,7 @@ function padFace(team: TeamSide): THREE.MeshStandardMaterial {
         g.lineTo(w, h);
         g.fill();
       };
-      teeth(h * 0.7, 120, c.main);
+      teeth(h * 0.7, 120, team === 'home' ? c.main : c.dark);
       teeth(h * 0.84, 90, c.second);
       g.fillStyle = c.dark;
       g.fillRect(0, h * 0.955, w, h * 0.045);
@@ -833,7 +902,7 @@ export class Skater implements Player3D {
     }
     const chest = add(this.upper, torso(), jerseyCloth(team, digits, me?.name));
     if (goalie) chest.scale.set(1.16, 1, 1.12);
-    const { soft, shiny } = buildHead(team, `${team}-${id}-${label}`, goalie);
+    const { soft, shiny } = buildHead(team, `${team}-${id}-${label}`, goalie, me?.hero);
     add(this.head, soft, painted.soft);
     add(this.head, shiny, painted.shiny);
     if (!goalie) add(this.head, tagGeo(), tapeTag(digits));
@@ -873,7 +942,7 @@ export class Skater implements Player3D {
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.014;
     this.ring.visible = false;
-    this.tag = labelSprite(label, team === 'home' ? c.second : c.main);
+    this.tag = labelSprite(label, team === 'home' ? c.second : c.dark);
     this.tag.position.y = 1.95;
     this.group.add(this.body, this.tag);
 

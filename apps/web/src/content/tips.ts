@@ -56,7 +56,7 @@ export const TIPS: Tip[] = [
   {
     icon: 'stick',
     title: 'La portée de crosse',
-    kid: 'Le cercle rouge, c’est là où sa crosse peut toucher mon palet. Je feinte AVANT d’y entrer.',
+    kid: 'Le cercle autour de lui, c’est là où sa crosse peut toucher mon palet. Je feinte AVANT d’y entrer.',
     coach: [
       'Visualise la zone : environ la longueur de la crosse + le bras (≈ 1,7 m chez un enfant).',
       'Le cercle pointillé orange = moment où la feinte doit commencer.',
