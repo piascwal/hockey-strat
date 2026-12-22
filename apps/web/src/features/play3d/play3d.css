@@ -9,58 +9,108 @@
   display: block;
   touch-action: none;
 }
-.p3d-bubble {
+.p3d-stage {
+  touch-action: none;
+}
+/* Choix posés sur la glace : un palet cerné du ruban de l'enfant ; son nom vient au toucher. */
+.p3d-choice {
   position: absolute;
   left: 0;
   top: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  background: none;
-  border: 0;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
   padding: 0;
-  color: #fff;
-  will-change: transform;
+  border: 0;
+  background: none;
   z-index: 3;
+  touch-action: none;
 }
-.p3d-bubble-icon {
+.p3d-choice-puck {
+  position: absolute;
+  left: 3px;
+  top: 3px;
   width: 48px;
   height: 48px;
   border-radius: 24px;
-  /* Un palet cerné du ruban de l'enfant. */
   background: var(--rubber, #0b1027);
-  border: 3px solid var(--rubber, #0b1027);
   color: var(--tape-white, #fbfaf4);
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow:
-    inset 0 0 0 3px var(--tape, #ff4014),
+    inset 0 0 0 3px var(--rubber, #0b1027),
+    inset 0 0 0 6px var(--tape, #ff4014),
     0 4px 0 #000,
-    0 8px 16px rgb(0 0 0 / 0.3);
-  animation: p3d-pulse 1.4s ease-in-out infinite;
+    0 8px 14px rgb(0 0 0 / 0.3);
+  transition:
+    opacity 0.15s,
+    scale 0.15s;
+  animation: p3d-drop 0.32s cubic-bezier(0.3, 1.5, 0.6, 1) backwards;
 }
-.p3d-bubble-label {
-  font-size: 13px;
-  font-weight: 800;
-  background: var(--tape-white, #fbfaf4);
-  color: var(--rubber, #0b1027);
-  padding: 2px 8px;
-  transform: rotate(-1.5deg);
-  white-space: nowrap;
-  line-height: 1.25;
-  display: grid;
-  justify-items: center;
-  font-family: var(--font-body);
+.p3d-choice.faded .p3d-choice-puck {
+  opacity: 0.5;
+  scale: 0.8;
 }
-.p3d-bubble:active .p3d-bubble-icon {
+.p3d-choice.on {
+  z-index: 5;
+}
+.p3d-choice.on .p3d-choice-puck {
+  scale: 1.12;
   background: var(--tape, #ff4014);
   color: var(--rubber, #0b1027);
 }
-@keyframes p3d-pulse {
-  50% {
-    transform: scale(1.08);
+.p3d-choice-name {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px 12px;
+  background: var(--tape-white, #fbfaf4);
+  color: var(--rubber, #0b1027);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
+}
+.p3d-choice-name > span,
+.p3d-choice-name > span > span {
+  display: block;
+}
+.p3d-choice-name svg {
+  flex: 0 0 auto;
+}
+.p3d-stems {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.p3d-stems line {
+  stroke: var(--rubber, #0b1027);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.p3d-stems line.faded {
+  opacity: 0.25;
+}
+@keyframes p3d-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p3d-choice-puck {
+    animation: none;
   }
 }
 .p3d-minimap {

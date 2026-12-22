@@ -93,7 +93,6 @@ addEventListener('pointerup', () => (drag = null));
         camera: near
           ? { back: dist, height: lh + 0.3, ahead: 0, hfov: 55, lookHeight: lh, side: 0 }
           : { back: 4, height: 1.7, ahead: 0.5, hfov: 66, lookHeight: 0.8, side: 0 },
-        hints: [],
         focusId: 'me',
         yaw,
       },

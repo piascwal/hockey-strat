@@ -6,6 +6,8 @@ import { FOCUS_COLOR } from '../board/colors';
 import { buildBoards, buildGoal, buildHall, buildIce, buildStands } from './arena';
 import { Crowd } from './fans';
 import { LOOK, type MyLook } from './look';
+import { ChoiceMarks } from './choiceMarks';
+import { bestAngle, fitFromAbove, type ChoiceAim, type FitInput, type Insets } from './choiceView';
 import { ReachZone3D } from './player';
 import { Skater, type Player3D } from './skater';
 import type { ExtraFrame } from './crowd';
@@ -43,13 +45,29 @@ export interface CameraOptions {
 }
 
 export const CAMERA_BEHIND: CameraOptions = { back: 4.1, height: 2.9, ahead: 3.6, hfov: 84 };
-/** Au moment du choix : un peu plus haut et plus loin pour voir toutes les options. */
-export const CAMERA_CHOOSE: CameraOptions = { back: 5.6, height: 4.1, ahead: 4, hfov: 90 };
 export const CAMERA_EYES: CameraOptions = { back: 0.5, height: 2, ahead: 3.2, hfov: 100 };
 
-/** Limites du zoom à deux doigts. */
-export const ZOOM_MIN = 0.6;
+/** Limites du zoom à deux doigts. En écartant tout, la caméra monte au-dessus du jeu. */
+export const ZOOM_MIN = 0.35;
 export const ZOOM_MAX = 3;
+/** Caméra tout en haut du zoom arrière. */
+const SKY = { back: 9, height: 13, ahead: 3 };
+/** Champ vertical (degrés) quand la caméra a pris de la hauteur pour un choix. */
+const ABOVE_FOV = 58;
+/** Hauteur (m) sous laquelle tout reste dessiné quand la caméra est haute (joueurs, bandes). */
+const CLEAR_BELOW = 4;
+
+/** Moment du choix : la caméra monte et cadre tout ce qui compte. */
+export interface ChoiceShot {
+  readonly aims: readonly ChoiceAim[];
+  /** Choix touché une première fois. */
+  readonly picked: string | null;
+  /** Les choix sont peints sur la glace (après la montée de la caméra). */
+  readonly shown: boolean;
+  /** Points à garder dans l'écran. */
+  readonly points: readonly Vec2[];
+  readonly insets: Insets;
+}
 
 export interface SceneInput {
   frame: Frame;
@@ -61,8 +79,8 @@ export interface SceneInput {
   focusId?: string;
   /** Zones de crosse sur la glace (Ardoise) : adversaires seulement, tout le monde, ou rien. */
   reach?: 'opponents' | 'all' | 'none';
-  /** Directions proposées (petites flèches au sol) pendant un choix. */
-  hints: readonly Vec2[];
+  /** Pendant un choix : vue en hauteur et choix peints sur la glace. */
+  choice?: ChoiceShot;
   /** Plots posés sur la glace (exercices, stratégies). */
   markers?: readonly Marker[];
   /** Regard tourné par l'enfant (radians, + = vers la droite du joueur). */
@@ -79,7 +97,8 @@ export class Rink3D {
   private cones = new Map<string, THREE.Group>();
   private zones = new Map<string, { zone: ReachZone3D; team: RosterEntry['team'] }>();
   private puck: THREE.Group;
-  private hintGroup = new THREE.Group();
+  private marks: ChoiceMarks;
+  private size = { w: 1, h: 1 };
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private snapped = false;
@@ -172,23 +191,24 @@ export class Rink3D {
     this.puck = buildPuck();
     this.scene.add(this.puck);
 
-    this.scene.add(this.hintGroup);
+    this.marks = new ChoiceMarks(this.my.tape ?? FOCUS_COLOR);
+    this.scene.add(this.marks.group);
   }
 
   resize(w: number, h: number) {
+    this.size = { w: Math.max(1, w), h: Math.max(1, h) };
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
-    this.applyFov();
+    this.camera.updateProjectionMatrix();
   }
 
-  private applyFov() {
+  private playFov() {
     // FOV horizontal constant → FOV vertical selon le format de l'écran (portrait / paysage).
     const hf = THREE.MathUtils.degToRad(this.hfov);
     const vf = 2 * Math.atan(Math.tan(hf / 2) / this.camera.aspect);
     // En portrait, on limite la hauteur du champ (sinon trop de plafond) : les joueurs hors
     // de l'écran sont signalés sur les bords.
-    this.camera.fov = Math.max(50, Math.min(72, THREE.MathUtils.radToDeg(vf)));
-    this.camera.updateProjectionMatrix();
+    return Math.max(50, Math.min(72, THREE.MathUtils.radToDeg(vf)));
   }
 
   /** Recaler la caméra sans glissement (recommencer, revoir). */
@@ -241,7 +261,12 @@ export class Rink3D {
     this.crowd.update(dt, !!scored);
 
     this.syncCones(input.markers ?? []);
-    this.updateHints(input.hints, frame);
+    this.marks.update(
+      input.choice?.aims ?? [],
+      input.choice?.picked ?? null,
+      !!input.choice?.shown,
+      now,
+    );
     this.updateCamera(input, dt);
     // Ombres nettes là où l'on regarde : la zone d'ombre suit le joueur suivi.
     const c = this.focusFrame(frame)?.pos ?? frame.puck?.pos ?? { x: 30, y: 15 };
@@ -272,10 +297,7 @@ export class Rink3D {
 
   private updateCamera(input: SceneInput, dt: number) {
     this.focusId = input.focusId;
-    if (input.camera.hfov !== this.hfov) {
-      this.hfov = input.camera.hfov;
-      this.applyFov();
-    }
+    this.hfov = input.camera.hfov;
     const me = this.focusFrame(input.frame);
     const base = me?.pos ?? input.frame.puck?.pos ?? { x: 30, y: 15 };
     // Direction : vers le but attaqué, un peu tournée vers là où regarde le joueur.
@@ -298,7 +320,8 @@ export class Rink3D {
     }
     // La direction de la caméra tourne en douceur autour du joueur (jamais à travers lui),
     // puis on ajoute le regard tourné au doigt.
-    const target = Math.atan2(dy, dx);
+    const ahead = Math.atan2(dy, dx);
+    const target = input.choice ? this.choiceAngle(input.choice, ahead) : ahead;
     const jump = !this.snapped || dt === 0;
     if (jump) {
       this.angle = target;
@@ -313,7 +336,13 @@ export class Rink3D {
     const a = this.angle + this.yaw;
     dx = Math.cos(a);
     dy = Math.sin(a);
+    if (input.choice) {
+      this.fromAbove(input.choice, a, input.zoom ?? 1, jump, dt);
+      for (const [id, m] of this.players) m.setRole(id === input.focusId, false);
+      return;
+    }
     const c = this.zoomed(input.camera, input.zoom ?? 1);
+    this.setLens(this.playFov(), c.back < 1 ? Math.max(1, input.zoom ?? 1) : 1, dt, jump);
     // Un peu au-dessus de l'épaule droite : le joueur ne cache pas le palet.
     const side = c.side ?? (c.back > 1 ? 0.8 : 0);
     const rx = -dy * side;
@@ -336,62 +365,118 @@ export class Rink3D {
       this.camPos.lerp(pos, k);
       this.camLook.lerp(look, k);
     }
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+    this.aimCamera();
     // Vue « dans ses yeux » : on ne voit plus que ses bras et sa crosse.
     for (const [id, m] of this.players) m.setRole(id === input.focusId, c.back < 1);
   }
 
-  /**
-   * Zoom à deux doigts. Derrière le joueur, la caméra avance vraiment vers lui et descend à sa
-   * hauteur : on peut l'admirer de près. Dans ses yeux, c'est le champ qui se resserre.
-   */
-  private zoomed(c: CameraOptions, zoom: number): CameraOptions {
-    const lens = c.back < 1 ? zoom : 1;
-    if (this.camera.zoom !== lens) {
-      this.camera.zoom = lens;
-      this.camera.updateProjectionMatrix();
+  /** La caméra monte au-dessus du jeu et cadre tout ce qui compte pour choisir. */
+  private fromAbove(shot: ChoiceShot, angle: number, zoom: number, jump: boolean, dt: number) {
+    this.setLens(ABOVE_FOV, 1, dt, jump);
+    const fit = fitFromAbove(this.fitInput(shot, angle));
+    const look = new THREE.Vector3(fit.look.x, 0, fit.look.z);
+    // Pincer : s'approcher ou monter encore, sans changer l'angle.
+    const pos = new THREE.Vector3(fit.pos.x, fit.pos.y, fit.pos.z)
+      .sub(look)
+      .multiplyScalar(1 / THREE.MathUtils.clamp(zoom, 0.6, 2.2))
+      .add(look);
+    if (jump) {
+      this.camPos.copy(pos);
+      this.camLook.copy(look);
+    } else {
+      const k = 1 - Math.exp(-dt * 5);
+      this.camPos.lerp(pos, k);
+      this.camLook.lerp(look, k);
     }
-    if (c.back < 1 || zoom === 1) return c;
-    if (zoom < 1) return { ...c, back: c.back / zoom, height: c.height / Math.pow(zoom, 1.6) };
-    const k = THREE.MathUtils.clamp((zoom - 1) / (ZOOM_MAX - 1), 0, 1);
-    const near = 1 - Math.pow(1 - k, 1.6);
-    const mix = (a: number, b: number) => a + (b - a) * near;
+    this.aimCamera();
+  }
+
+  private fitInput(shot: ChoiceShot, angle: number): FitInput {
     return {
-      ...c,
-      back: mix(c.back, 1.7),
-      height: mix(c.height, 1.35),
-      ahead: mix(c.ahead, 0),
-      lookHeight: mix(c.lookHeight ?? 0, 0.85),
-      side: mix(c.side ?? 0.8, 0),
+      points: shot.points,
+      angle,
+      vfov: THREE.MathUtils.degToRad(ABOVE_FOV),
+      size: this.size,
+      insets: shot.insets,
+      surface: this.surface,
     };
   }
 
-  private updateHints(hints: readonly Vec2[], frame: Frame) {
-    this.hintGroup.clear();
-    const me = this.focusFrame(frame);
-    if (!me || !hints.length) return;
-    for (const h of hints) {
-      const dx = h.x - me.pos.x;
-      const dy = h.y - me.pos.y;
-      const l = Math.hypot(dx, dy) || 1;
-      const len = Math.min(l, 6);
-      const pts: Vec2[] = [];
-      for (let i = 0; i <= 8; i++) {
-        const k = 0.9 + (len - 0.9) * (i / 8);
-        pts.push({ x: me.pos.x + (dx / l) * k, y: me.pos.y + (dy / l) * k });
-      }
-      const mesh = new THREE.Mesh(
-        ribbon(pts, 0.12, 0.03),
-        new THREE.MeshBasicMaterial({
-          color: '#ffffff',
-          transparent: true,
-          opacity: 0.6,
-          side: THREE.DoubleSide,
-        }),
-      );
-      this.hintGroup.add(mesh);
+  private framed: { points: readonly Vec2[]; w: number; h: number; angle: number } | null = null;
+  /** Meilleure direction pour ce choix, calculée une fois (et quand l'écran pivote). */
+  private choiceAngle(shot: ChoiceShot, ahead: number): number {
+    const { w, h } = this.size;
+    const f = this.framed;
+    if (f && f.points === shot.points && f.w === w && f.h === h) return f.angle;
+    const angle = bestAngle(this.fitInput(shot, ahead));
+    this.framed = { points: shot.points, w, h, angle };
+    return angle;
+  }
+
+  private aimCamera() {
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+    this.growTags();
+    // Caméra haute : la charpente et les lampes qui passeraient devant elle ne sont pas dessinées.
+    const near = Math.max(0.1, (this.camPos.y - CLEAR_BELOW) * 0.75);
+    if (Math.abs(near - this.camera.near) > 0.01) {
+      this.camera.near = near;
+      this.camera.updateProjectionMatrix();
     }
+  }
+
+  /** Les numéros au-dessus des joueurs grandissent avec la hauteur : « le 9 » reste lisible. */
+  private growTags() {
+    const k = THREE.MathUtils.clamp(this.camPos.y / 7, 1, 2.4);
+    for (const m of this.players.values())
+      for (const o of m.group.children) {
+        if (!(o instanceof THREE.Sprite)) continue;
+        const base = (o.userData.base ??= { w: o.scale.x, h: o.scale.y, y: o.position.y }) as {
+          w: number;
+          h: number;
+          y: number;
+        };
+        o.scale.set(base.w * k, base.h * k, 1);
+        o.position.y = base.y + (base.h * (k - 1)) / 2;
+      }
+  }
+
+  /** Champ et grossissement, sans à-coup quand la caméra monte ou redescend. */
+  private setLens(fov: number, zoom: number, dt: number, jump: boolean) {
+    const next = jump ? fov : this.camera.fov + (fov - this.camera.fov) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(next - this.camera.fov) < 1e-3 && this.camera.zoom === zoom) return;
+    this.camera.fov = next;
+    this.camera.zoom = zoom;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * Zoom à deux doigts. En rapprochant, la caméra avance vers le joueur et descend à sa hauteur :
+   * on peut l'admirer de près (dans ses yeux, c'est le champ qui se resserre). En écartant, elle
+   * monte pour de bon au-dessus du jeu, dans les deux vues.
+   */
+  private zoomed(c: CameraOptions, zoom: number): CameraOptions {
+    const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+    if (zoom < 1) {
+      const up = THREE.MathUtils.clamp((1 - zoom) / (1 - ZOOM_MIN), 0, 1);
+      return {
+        ...c,
+        back: mix(c.back, SKY.back, up),
+        height: mix(c.height, SKY.height, up),
+        ahead: mix(c.ahead, SKY.ahead, up),
+      };
+    }
+    if (c.back < 1 || zoom === 1) return c;
+    const k = THREE.MathUtils.clamp((zoom - 1) / (ZOOM_MAX - 1), 0, 1);
+    const near = 1 - Math.pow(1 - k, 1.6);
+    return {
+      ...c,
+      back: mix(c.back, 1.7, near),
+      height: mix(c.height, 1.35, near),
+      ahead: mix(c.ahead, 0, near),
+      lookHeight: mix(c.lookHeight ?? 0, 0.85, near),
+      side: mix(c.side ?? 0.8, 0, near),
+    };
   }
 
   /** Point de la glace sous un point de l'écran (coordonnées du canvas en px). */
@@ -515,29 +600,5 @@ function buildPuck(): THREE.Group {
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = 0.005;
   g.add(puck, halo);
-  return g;
-}
-
-/** Ruban posé sur la glace le long d'un tracé (épaisseur en mètres). */
-function ribbon(pts: readonly Vec2[], width: number, height: number): THREE.BufferGeometry {
-  const pos: number[] = [];
-  const idx: number[] = [];
-  pts.forEach((p, i) => {
-    const a = pts[Math.max(0, i - 1)]!;
-    const b = pts[Math.min(pts.length - 1, i + 1)]!;
-    let nx = -(b.y - a.y);
-    let ny = b.x - a.x;
-    const l = Math.hypot(nx, ny) || 1;
-    nx = (nx / l) * (width / 2);
-    ny = (ny / l) * (width / 2);
-    pos.push(p.x + nx, height, p.y + ny, p.x - nx, height, p.y - ny);
-    if (i > 0) {
-      const k = i * 2;
-      idx.push(k - 2, k - 1, k, k - 1, k + 1, k);
-    }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
   return g;
 }
