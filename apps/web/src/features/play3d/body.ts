@@ -13,26 +13,28 @@ function torsoPoint(u: number, v: number, out: THREE.Vector3, move = -1) {
   const a = Math.PI - (u - 0.75) * Math.PI * 2;
   const c = Math.cos(a);
   const s = Math.sin(a);
+  // Un torse d'athlète : bassin, taille plus fine, cage thoracique, épaulières, trapèzes, cou.
   const rz = table(
     [
-      [0, 0.268],
-      [0.25, 0.234],
-      [0.58, 0.25],
-      [0.77, 0.264],
-      [0.88, 0.2],
-      [0.95, 0.105],
-      [1, 0.09],
+      [0, 0.206],
+      [0.26, 0.176],
+      [0.6, 0.204],
+      [0.77, 0.232],
+      [0.86, 0.196],
+      [0.94, 0.098],
+      [1, 0.07],
     ],
     v,
   );
   const rx = table(
     [
-      [0, 0.22],
-      [0.25, 0.19],
-      [0.6, 0.202],
-      [0.78, 0.184],
-      [0.9, 0.128],
-      [1, 0.09],
+      [0, 0.158],
+      [0.26, 0.132],
+      [0.6, 0.15],
+      [0.76, 0.142],
+      [0.88, 0.104],
+      [0.95, 0.076],
+      [1, 0.07],
     ],
     v,
   );
@@ -49,7 +51,9 @@ function torsoPoint(u: number, v: number, out: THREE.Vector3, move = -1) {
   r += 0.012 * Math.exp(-(((v - 0.8) / 0.05) ** 2)) * Math.abs(s) ** 3;
   // Col rond un peu épais.
   r += 0.007 * Math.exp(-(((v - 0.975) / 0.016) ** 2));
-  out.set(c * r, v * 0.54 - 0.03 + drape * 0.012 * Math.sin(a * 5), s * r);
+  // Dos arrondi : les épaules et le cou partent vers l'avant.
+  const hunch = 0.05 * smooth(0.35, 1, v);
+  out.set(c * r + hunch, v * 0.54 - 0.03 + drape * 0.012 * Math.sin(a * 5), s * r);
   if (move >= 0) {
     const free = Math.pow(1 - smooth(0, 0.62, v), 1.4);
     if (move === DRAPE.back) {
@@ -86,7 +90,8 @@ let pantsGeo: THREE.BufferGeometry | null = null;
 export const pants = () =>
   (pantsGeo ??= shell(36, 10, (u, v, out) => {
     const a = u * Math.PI * 2;
-    const r = superR(a, 0.17 + 0.02 * Math.sin(v * 3), 0.222, 2.5) * (v < 0.15 ? 0.5 + v * 3.3 : 1);
+    const r =
+      superR(a, 0.13 + 0.018 * Math.sin(v * 3), 0.178, 2.5) * (v < 0.15 ? 0.5 + v * 3.3 : 1);
     out.set(Math.cos(a) * r, -0.12 + v * 0.24, Math.sin(a) * r);
   }));
 
@@ -99,8 +104,7 @@ export const thigh = (fine: boolean) =>
       const plate = 0.045 * Math.pow(Math.abs(Math.sin(a * 2.5 + 0.4)), 0.35);
       const seam = 1 - 0.05 * Math.exp(-(((v - 0.55) / 0.035) ** 2));
       const lip = v > 0.97 ? 0.8 : 1;
-      const r =
-        (0.106 + 0.034 * Math.sin(Math.min(1, v * 1.08) * 2.3)) * (0.97 + plate) * seam * lip;
+      const r = (0.092 + 0.014 * Math.sin(v * 2.6) - 0.004 * v) * (0.97 + plate) * seam * lip;
       out.set(Math.cos(a) * r, v - 0.5, Math.sin(a) * r);
     }),
   );
@@ -114,12 +118,12 @@ export const sock = (fine: boolean) =>
       const r = table(
         [
           [0, 0.002], // genou fermé et arrondi
-          [0.045, 0.068],
-          [0.15, 0.102],
-          [0.3, 0.092],
-          [0.5, 0.09],
-          [0.8, 0.07],
-          [1, 0.074],
+          [0.04, 0.05],
+          [0.13, 0.066],
+          [0.28, 0.065],
+          [0.46, 0.066],
+          [0.8, 0.054],
+          [1, 0.055],
         ],
         d,
       );
@@ -130,7 +134,7 @@ export const sock = (fine: boolean) =>
       // Arête du protège-tibia sous le tissu.
       const shin = 0.012 * front ** 4 * smooth(0.22, 0.4, d) * (1 - smooth(0.6, 0.85, d));
       // Élastiques qui serrent le bas sous le genou.
-      const tie = -0.006 * Math.exp(-(((d - 0.27) / 0.012) ** 2));
+      const tie = -0.003 * Math.exp(-(((d - 0.27) / 0.012) ** 2));
       const q = r + slouch + knee + shin + calf + tie;
       out.set(Math.cos(a) * q, d - 0.5, Math.sin(a) * q);
     }),
@@ -144,9 +148,12 @@ const s = V(0, 0, 0);
 const w = V(0, 0, 0);
 const n = V(0, 0, 0);
 const ref = V(0, 0, 0);
-const ctrl = V(0, 0, 0);
+const c1 = V(0, 0, 0);
+const c2 = V(0, 0, 0);
 const acc = V(0, 0, 0);
 const hug = V(0, 0, 0);
+
+const bell = (x: number, at: number, wide: number) => Math.exp(-(((x - at) / wide) ** 2));
 
 /** Manche : un tube de tissu qui suit épaule → coude → poignet, recalculé à chaque image. */
 export class Sleeve {
@@ -181,55 +188,70 @@ export class Sleeve {
     this.mesh.frustumCulled = false;
   }
 
+  /** Deux segments droits, bras puis avant-bras, reliés par un coude court. */
   set(a: THREE.Vector3, elbow: THREE.Vector3, b: THREE.Vector3) {
     const { NU, NV } = Sleeve;
-    // Point de contrôle : la courbe passe par le coude.
-    ctrl.copy(elbow).multiplyScalar(2).addScaledVector(a, -0.5).addScaledVector(b, -0.5);
+    const from = c1.copy(elbow).lerp(a, 0.34);
+    const to = c2.copy(elbow).lerp(b, 0.34);
     ref.copy(a).lerp(b, 0.5).negate().add(elbow);
     // Plus le bras est plié, plus le tissu se froisse à l'intérieur du coude.
     const bend = Math.min(1, ref.length() / 0.14);
     if (ref.lengthSq() < 1e-6) ref.set(0, -1, 0);
     ref.normalize();
-    acc.copy(a).add(b).addScaledVector(ctrl, -2).multiplyScalar(2);
+    acc.copy(from).add(to).addScaledVector(elbow, -2).multiplyScalar(2);
     let k = 0;
     for (let j = 0; j <= NV; j++) {
       const v = j / NV;
-      const i0 = (1 - v) * (1 - v);
-      const i1 = 2 * v * (1 - v);
-      const i2 = v * v;
-      p.set(0, 0, 0).addScaledVector(a, i0).addScaledVector(ctrl, i1).addScaledVector(b, i2);
-      t.set(0, 0, 0)
-        .addScaledVector(a, v - 1)
-        .addScaledVector(ctrl, 1 - 2 * v)
-        .addScaledVector(b, v)
-        .multiplyScalar(2);
-      // Creux du coude : le tissu ne se retourne jamais sur lui-même.
-      const pace = t.length() || 1e-3;
-      t.divideScalar(pace);
-      const curl = hug.crossVectors(t, acc).length() / (pace * pace);
+      let curl = 0;
+      if (v < 0.36) {
+        p.copy(a).lerp(from, v / 0.36);
+        t.copy(from).sub(a).normalize();
+      } else if (v > 0.64) {
+        p.copy(to).lerp(b, (v - 0.64) / 0.36);
+        t.copy(b).sub(to).normalize();
+      } else {
+        const q = (v - 0.36) / 0.28;
+        p.set(0, 0, 0)
+          .addScaledVector(from, (1 - q) * (1 - q))
+          .addScaledVector(elbow, 2 * q * (1 - q))
+          .addScaledVector(to, q * q);
+        t.set(0, 0, 0)
+          .addScaledVector(from, 2 * (q - 1))
+          .addScaledVector(elbow, 2 * (1 - 2 * q))
+          .addScaledVector(to, 2 * q);
+        const pace = t.length() || 1e-3;
+        t.divideScalar(pace);
+        // Creux du coude : le tissu ne se retourne jamais sur lui-même.
+        curl = hug.crossVectors(t, acc).length() / (pace * pace);
+      }
       s.crossVectors(ref, t).normalize();
       w.crossVectors(t, s);
       // Épaule fermée et ronde : aucun trou visible entre la manche et le maillot.
-      const cap = v < 0.2 ? Math.sqrt(1 - (1 - v / 0.2) ** 2) : 1;
-      const elbowPad = 0.011 * Math.exp(-(((v - 0.5) / 0.13) ** 2));
-      const base = 0.107 - 0.026 * v + 0.012 * Math.sin(v * Math.PI);
-      const near = smooth(0.24, 0.42, v) * (1 - smooth(0.68, 0.84, v));
-      const wave = Math.sin(v * 46);
-      const end = smooth(0.74, 0.95, v) * 0.005 * Math.sin(v * 58);
+      const cap = v < 0.18 ? Math.sqrt(1 - (1 - v / 0.18) ** 2) : 1;
+      // Épaulière, bras, coudière, avant-bras qui s'affine vers le poignet.
+      const base =
+        0.068 +
+        0.02 * bell(v, 0.16, 0.14) +
+        0.004 * bell(v, 0.36, 0.1) +
+        0.007 * bell(v, 0.68, 0.12) -
+        0.004 * smooth(0.75, 1, v);
+      const elbowPad = 0.012 * bell(v, 0.5, 0.09);
+      const near = smooth(0.24, 0.4, v) * (1 - smooth(0.62, 0.78, v));
+      const wave = Math.sin(v * 52);
+      const end = smooth(0.74, 0.95, v) * 0.003 * Math.sin(v * 58);
       for (let i = 0; i <= NU; i++, k++) {
         const q = (i / NU) * Math.PI * 2;
         n.set(0, 0, 0).addScaledVector(s, Math.cos(q)).addScaledVector(w, Math.sin(q));
         // `inner` : côté creux du coude.
         const inner = n.dot(ref) > 0 ? 0 : 1;
-        const outer = 1 - inner;
-        const crease = near * bend * 0.009 * wave * (0.3 + 0.7 * inner);
-        const fold = (base + crease + end + elbowPad * outer) * this.wide * cap;
+        const crease = near * bend * 0.006 * wave * (0.3 + 0.7 * inner);
+        const fold = (base + crease + end + elbowPad * (1 - inner)) * this.wide * cap;
         const deep = -n.dot(ref) * curl;
-        const r = deep > 0 ? Math.max(Math.min(fold, 0.85 / deep), 0.077 * this.wide * cap) : fold;
+        const r = deep > 0 ? Math.max(Math.min(fold, 0.85 / deep), 0.05 * this.wide * cap) : fold;
         // La lumière accroche les plis : on incline un peu la normale.
         const slope =
-          near * bend * 0.4 * Math.cos(v * 46) * (0.3 + 0.7 * inner) +
-          smooth(0.74, 0.95, v) * 0.3 * Math.cos(v * 58);
+          near * bend * 0.35 * Math.cos(v * 52) * (0.3 + 0.7 * inner) +
+          smooth(0.74, 0.95, v) * 0.25 * Math.cos(v * 58);
         this.nor.setXYZ(k, n.x - t.x * slope, n.y - t.y * slope, n.z - t.z * slope);
         this.pos.setXYZ(k, p.x + n.x * r, p.y + n.y * r, p.z + n.z * r);
       }
