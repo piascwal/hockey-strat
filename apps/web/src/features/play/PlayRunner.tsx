@@ -20,7 +20,7 @@ import { ChoiceLayer } from './ChoiceLayer';
 import { GRADE_COLORS } from './grades';
 import { GradeStamp } from './GradeStamp';
 import { EXTRAS_BY_TREE, crowdFor } from '../play3d/crowd';
-import { ViewSwitch, useViewMode } from '../play3d/viewMode';
+import { LiveViews, ViewSwitch, useViewMode } from '../play3d/viewMode';
 
 // Vue 3D chargée à la demande : three.js n'alourdit pas la vue de dessus.
 const View3D = lazy(() => import('../play3d/View3D'));
@@ -206,27 +206,30 @@ export function PlayRunner({
           )
         )}
 
-        {viewMode === 'top' ? (
-          <Board
-            surface={timeline.surface}
-            view={view}
-            focus={focus}
-            panWithOneFinger
-            onTap={() => phase !== 'choosing' && playback.toggle()}
-          >
-            <MarkersLayer markers={path.scenario.markers} />
-            <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
-            {phase === 'choosing' && node.choices && (
-              <ChoiceLayer choices={node.choices} from={from} frame={frame} onChoose={choose} />
-            )}
-          </Board>
-        ) : (
-          <div className="board-3d">
+        <LiveViews
+          mode={viewMode}
+          top={
+            <Board
+              surface={timeline.surface}
+              view={view}
+              focus={focus}
+              panWithOneFinger
+              onTap={() => phase !== 'choosing' && playback.toggle()}
+            >
+              <MarkersLayer markers={path.scenario.markers} />
+              <FrameLayer roster={timeline.roster} frame={frame} reach="opponents" />
+              {phase === 'choosing' && node.choices && (
+                <ChoiceLayer choices={node.choices} from={from} frame={frame} onChoose={choose} />
+              )}
+            </Board>
+          }
+          three={(mode, active) => (
             <Suspense fallback={<div className="board-3d-loading">Chargement de la 3D…</div>}>
               <View3D
                 timeline={timeline}
                 frame={frame}
-                mode={viewMode}
+                mode={mode}
+                active={active}
                 extras={crowdAt(state.time)}
                 choices={phase === 'choosing' ? node.choices : undefined}
                 onChoose={choose}
@@ -236,8 +239,8 @@ export function PlayRunner({
                 markers={path.scenario.markers}
               />
             </Suspense>
-          </div>
-        )}
+          )}
+        />
         <ViewSwitch mode={viewMode} onChange={setViewMode} className="floating-view" />
         <GoalBurst events={timeline.events} time={state.time} />
       </div>
