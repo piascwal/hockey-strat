@@ -43,6 +43,10 @@ mauvais) et expliqué. Au moment du choix, la vue **zoome sur l’action** et le
 rien recouvrir ; « Revoir » rejoue le moment qui mène au choix. À la fin : étoiles, récapitulatif, « Revoir
 l’action », « Rejouer ce moment ». On peut **enchaîner** toutes les actions (ou une catégorie) à la suite.
 
+En 3D, la caméra **prend de la hauteur** au moment du choix et cadre tout ce qui compte. Chaque choix est un
+palet posé **là où il mène** : trait plein quand on patine, tirets quand le palet part. Un premier toucher montre
+le choix (tracé et nom), un deuxième le joue. Pincer pour s’approcher ou monter au-dessus du jeu.
+
 17 actions sont fournies, rangées par situation (sous pression, attaquer, défendre, format U9/U11 FFHG)
 et par niveau (1 à 3) — elles reprennent aussi tout le contenu des anciens quiz : coincé dans ton coin (jamais de passe devant ta cage ni au gardien), sortie de zone,
 engagement, échappée, contre-attaque, 2 contre 1, course au palet dans le coin, 3 contre 2, 1 contre 1 en

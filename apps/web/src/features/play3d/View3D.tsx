@@ -4,7 +4,15 @@ import { Icon, resolveIcon } from '../../shared/ui/Icon';
 import { readProfile } from '../me/profile';
 import { wrapLabel } from '../play/ChoiceLayer';
 import { FOCUS_COLOR, TEAM_COLORS } from '../board/colors';
-import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D, ZOOM_MAX, ZOOM_MIN } from './scene';
+import {
+  aimChoices,
+  placeName,
+  placePucks,
+  pointsToSee,
+  type ChoiceAim,
+  type Rect,
+} from './choiceView';
+import { CAMERA_BEHIND, CAMERA_EYES, Rink3D, ZOOM_MAX, ZOOM_MIN } from './scene';
 import type { ExtraFrame } from './crowd';
 import type { View3DMode } from './viewMode';
 import './play3d.css';
@@ -14,8 +22,9 @@ import './play3d.css';
  * « Jouer l'action », lecture de l'Ardoise. Caméra derrière le joueur suivi, ou dans ses yeux.
  * - le joueur suivi : le joueur coaché (« Moi ») s'il existe, sinon le porteur du palet ;
  * - glisser le doigt (ou la souris) pour regarder autour, toucher bref = pause / lecture ;
- * - pincer à deux doigts (ou molette) pour zoomer / dézoomer ;
- * - au moment d'un choix, des bulles dans la direction de chaque option ;
+ * - pincer à deux doigts (ou molette) pour s'approcher, ou monter au-dessus du jeu ;
+ * - au moment d'un choix, la caméra monte et chaque option est posée là où elle mène : un toucher
+ *   la montre (tracé, nom), un deuxième la joue ;
  * - mini-carte vue de dessus (la toucher repasse en vue de dessus).
  * Chargé à la demande : three.js n'alourdit pas le reste de l'app.
  */
@@ -67,12 +76,22 @@ export default function View3D({
   };
   const recentre = () => {
     setYaw(0);
-    zoom.current = 1;
-    setZoomed(false);
+    setZoom(1);
   };
   const choiceKey = choices.map((c) => c.id).join('|');
-  // Nouveau moment de choix (ou choix fait) : on regarde de nouveau devant.
-  useEffect(recentre, [choiceKey, resetKey]);
+  // Au moment du choix, la caméra cadre tout elle-même ; après, on retrouve son propre zoom.
+  const playZoom = useRef(1);
+  useEffect(() => {
+    setYaw(0);
+    if (!choiceKey) return setZoom(playZoom.current);
+    playZoom.current = zoom.current;
+    setZoom(1);
+  }, [choiceKey]);
+  useEffect(() => {
+    playZoom.current = 1;
+    setYaw(0);
+    setZoom(1);
+  }, [resetKey]);
 
   // Joueur suivi : « Moi » s'il existe, sinon le dernier porteur du palet.
   const lastCarrier = useRef<string | undefined>(undefined);
@@ -120,6 +139,7 @@ export default function View3D({
         yaw={yaw}
         choices={choices}
         focusId={focusId}
+        goal={goal}
         me={focus?.pos}
         resetKey={resetKey}
         reach={reach}
@@ -135,17 +155,20 @@ export default function View3D({
           <Icon name="arrow-up" size={16} /> Recentrer
         </button>
       )}
-      <MiniMap
-        frame={frame}
-        extras={extras}
-        roster={timeline.roster}
-        surfaceSize={timeline.surface}
-        focusId={focusId}
-        lookTo={lookTo}
-        yaw={yaw}
-        markers={markers}
-        onOpen={() => onOpenTop?.()}
-      />
+      {/* Pendant un choix, la caméra voit déjà tout d'en haut : la glace reste dégagée. */}
+      {!choices.length && (
+        <MiniMap
+          frame={frame}
+          extras={extras}
+          roster={timeline.roster}
+          surfaceSize={timeline.surface}
+          focusId={focusId}
+          lookTo={lookTo}
+          yaw={yaw}
+          markers={markers}
+          onOpen={() => onOpenTop?.()}
+        />
+      )}
     </div>
   );
 }
@@ -160,6 +183,7 @@ interface StageProps {
   yaw: number;
   choices: readonly PlayChoice[];
   focusId?: string;
+  goal: Vec2;
   me?: Vec2;
   resetKey: number;
   reach: 'opponents' | 'all' | 'none';
@@ -171,8 +195,15 @@ interface StageProps {
   onTap(): void;
 }
 
-/** Distance (m) à laquelle on montre une bulle de choix dans sa direction. */
-const BUBBLE_REACH = 5.5;
+/** Temps (ms) pour regarder la situation pendant que la caméra monte, avant les choix. */
+const LOOK_FIRST = 900;
+/** Bords de l'écran libres pendant un choix (px) : consigne en haut, choix de vue en bas. */
+const insetsFor = (size: { w: number; h: number }) => ({
+  top: size.w > size.h ? 74 : 30,
+  bottom: 74,
+  left: 34,
+  right: 34,
+});
 
 function Stage(props: StageProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -189,6 +220,30 @@ function Stage(props: StageProps) {
   const { zoom, onZoom: setZoom } = props;
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d0: number; z0: number } | null>(null);
+  /** Le doigt a glissé ou pincé en partant d'un palet : ce n'est pas un choix. */
+  const gesture = useRef(false);
+
+  // Choix : on regarde d'abord, puis on touche une fois pour voir, une deuxième fois pour jouer.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [shown, setShown] = useState(false);
+  const choiceKey = props.choices.map((c) => c.id).join('|');
+  useEffect(() => {
+    setPicked(null);
+    setShown(false);
+    if (!choiceKey) return;
+    const t = setTimeout(() => setShown(true), LOOK_FIRST);
+    return () => clearTimeout(t);
+  }, [choiceKey]);
+  // L'image est arrêtée pendant le choix : un seul calcul par moment.
+  const shot = useMemo(() => {
+    if (!props.choices.length || !props.me) return null;
+    const aims = aimChoices(props.choices, props.frame, props.roster, props.focusId, props.goal);
+    return { aims, points: pointsToSee(aims, props.frame, props.roster, props.me) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choiceKey]);
+  const choiceRef = useRef({ shot, picked, shown });
+  choiceRef.current = { shot, picked, shown };
+  const stemRefs = useRef<(SVGLineElement | null)[]>([]);
 
   // Création de la scène et boucle de rendu (la caméra glisse en continu).
   useEffect(() => {
@@ -206,14 +261,15 @@ function Stage(props: StageProps) {
       let raf = 0;
       const loop = (now: number) => {
         const p = propsRef.current;
-        const hints = p.choices.map((c) => c.at);
+        const { shot, picked, shown } = choiceRef.current;
+        const insets = insetsFor(sizeRef.current);
         rink.render(
           {
             frame: p.frame,
             extras: p.extras,
             lookTo: p.lookTo,
-            camera: p.eyes ? CAMERA_EYES : p.choices.length ? CAMERA_CHOOSE : CAMERA_BEHIND,
-            hints,
+            camera: p.eyes ? CAMERA_EYES : CAMERA_BEHIND,
+            choice: shot ? { ...shot, picked, shown, insets } : undefined,
             zoom: zoom.current,
             yaw: p.yaw,
             focusId: p.focusId,
@@ -222,7 +278,8 @@ function Stage(props: StageProps) {
           },
           now,
         );
-        placeBubbles(rink, p, bubbleRefs.current, sizeRef.current);
+        if (shot)
+          placeChoices(rink, p, shot.aims, bubbleRefs.current, stemRefs.current, sizeRef.current);
         placeEdgeMarkers(rink, p, markerRefs.current, sizeRef.current);
         raf = requestAnimationFrame(loop);
       };
@@ -258,11 +315,12 @@ function Stage(props: StageProps) {
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   };
   const onDown = (e: React.PointerEvent) => {
-    (e.target as Element).setPointerCapture(e.pointerId);
+    if (pointers.current.size === 0) gesture.current = false;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
       // Deuxième doigt : on pince (ni rotation ni pause).
       drag.current = null;
+      gesture.current = true;
       pinch.current = { d0: Math.max(1, spread()), z0: zoom.current };
     } else if (pointers.current.size === 1) {
       drag.current = { x: e.clientX, yaw: props.yaw, moved: false };
@@ -279,7 +337,11 @@ function Stage(props: StageProps) {
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
-    if (Math.abs(dx) > 6) d.moved = true;
+    if (Math.abs(dx) > 6 && !d.moved) {
+      d.moved = gesture.current = true;
+      // La souris peut sortir de l'écran en glissant ; un doigt reste attaché tout seul.
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
     if (!d.moved) return;
     // Toute la largeur de l'écran = un demi-tour. Glisser vers la droite = regarder à gauche
     // (on « tire » la glace, comme dans les jeux).
@@ -297,7 +359,10 @@ function Stage(props: StageProps) {
     }
     const d = drag.current;
     drag.current = null;
-    if (d && !d.moved) props.onTap();
+    // Toucher la glace : pause / lecture, ou reposer le choix qu'on regardait.
+    if (!d || d.moved || e.target !== canvasRef.current) return;
+    setPicked(null);
+    props.onTap();
   };
   const onCancel = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
@@ -306,15 +371,16 @@ function Stage(props: StageProps) {
   };
 
   return (
-    <div className="p3d-stage" ref={hostRef}>
-      <canvas
-        ref={canvasRef}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onCancel}
-        onWheel={(e) => setZoom(zoom.current * Math.exp(-e.deltaY * 0.0015))}
-      />
+    <div
+      className="p3d-stage"
+      ref={hostRef}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onCancel}
+      onWheel={(e) => setZoom(zoom.current * Math.exp(-e.deltaY * 0.0015))}
+    >
+      <canvas ref={canvasRef} />
       {props.roster
         .filter((r) => r.role !== 'goalie')
         .map((r) => (
@@ -330,104 +396,116 @@ function Stage(props: StageProps) {
             {r.label}
           </div>
         ))}
-      {props.choices.map((c, i) => (
-        <button
-          key={c.id}
-          ref={(el) => {
-            bubbleRefs.current[i] = el;
-          }}
-          className="p3d-bubble"
-          onClick={() => props.onChoose(c)}
-        >
-          <span className="p3d-bubble-icon">
-            <Icon name={resolveIcon(c.icon) ?? 'arrow-up'} size={22} />
-          </span>
-          <span className="p3d-bubble-label">
-            {wrapLabel(c.label).map((row) => (
-              <span key={row}>{row}</span>
-            ))}
-          </span>
-        </button>
-      ))}
+      {shown && (
+        <svg className="p3d-stems" aria-hidden>
+          {props.choices.map((c, i) => (
+            <line
+              key={c.id}
+              ref={(el) => {
+                stemRefs.current[i] = el;
+              }}
+              className={picked && picked !== c.id ? 'faded' : ''}
+            />
+          ))}
+        </svg>
+      )}
+      {shown &&
+        props.choices.map((c, i) => {
+          const on = picked === c.id;
+          return (
+            <button
+              key={c.id}
+              ref={(el) => {
+                bubbleRefs.current[i] = el;
+              }}
+              className={`p3d-choice ${on ? 'on' : picked ? 'faded' : ''}`}
+              aria-label={on ? `${c.label} : jouer` : c.label}
+              onClick={() => {
+                if (gesture.current) return;
+                if (on) props.onChoose(c);
+                else setPicked(c.id);
+              }}
+            >
+              <span className="p3d-choice-puck" style={{ animationDelay: `${i * 90}ms` }}>
+                <Icon name={resolveIcon(c.icon) ?? 'arrow-up'} size={24} />
+              </span>
+              {on && (
+                <span className="p3d-choice-name">
+                  <span>
+                    {wrapLabel(c.label).map((row) => (
+                      <span key={row}>{row}</span>
+                    ))}
+                  </span>
+                  <Icon name="play" size={20} filled />
+                </span>
+              )}
+            </button>
+          );
+        })}
     </div>
   );
 }
 
-/** Place les bulles (DOM) à l'écran, dans la direction de chaque choix, sans chevauchement. */
-function placeBubbles(
+/** Demi-largeur (m) et hauteur (m) d'un joueur, pour ne pas poser un palet sur lui. */
+const BODY = { half: 0.55, height: 1.55 };
+
+/** Pose les palets (DOM) là où mène chaque choix, reliés à leur arrivée s'il a fallu les décaler. */
+function placeChoices(
   rink: Rink3D,
   p: StageProps,
+  aims: readonly ChoiceAim[],
   els: (HTMLButtonElement | null)[],
+  stems: (SVGLineElement | null)[],
   size: { w: number; h: number },
 ) {
-  if (!p.me || !p.choices.length) return;
-  const me = p.me;
-  const pts = p.choices.map((c) => {
-    const dx = c.at.x - me.x;
-    const dy = c.at.y - me.y;
-    const l = Math.hypot(dx, dy) || 1;
-    const k = Math.min(l, BUBBLE_REACH);
-    const s = rink.project({ x: me.x + (dx / l) * k, y: me.y + (dy / l) * k }, 0.4, size.w, size.h);
-    // Option sur le côté : sa bulle reste au bord de l'écran. Derrière soi : cachée.
-    const off = !s;
-    return { x: s?.x ?? 0, y: s?.y ?? 0, off };
+  const at = (pos: Vec2, h = 0) => rink.project(pos, h, size.w, size.h) ?? { x: -999, y: -999 };
+  const bodies: Rect[] = Object.values(p.frame.players).map(({ pos }) => {
+    const feet = at(pos);
+    const head = at(pos, BODY.height);
+    const h = Math.abs(feet.y - head.y) + 10;
+    return { x: (feet.x + head.x) / 2, y: (feet.y + head.y) / 2, w: h * BODY.half * 1.5, h };
   });
-  // Écarte les bulles (icône et étiquette comprises) entre elles et du joueur, dans l'écran.
-  const self = rink.project(me, 0.8, size.w, size.h);
-  const box = els.map((el) => ({
-    w: (el?.offsetWidth ?? 90) + 8,
-    h: (el?.offsetHeight ?? 80) + 8,
-  }));
-  const shown = pts.map((_, i) => i).filter((i) => !pts[i]!.off);
-  const clampIn = (i: number) => {
-    const pt = pts[i]!;
-    const b = box[i]!;
-    pt.x = Math.max(b.w / 2, Math.min(size.w - b.w / 2, pt.x));
-    pt.y = Math.max(96 + b.h / 2, Math.min(size.h - 112 - b.h / 2, pt.y));
-  };
-  for (let pass = 0; pass < 40; pass++) {
-    let moved = false;
-    for (const i of shown) {
-      const a = pts[i]!;
-      const b = box[i]!;
-      if (self) {
-        const ox = b.w / 2 + 34 - Math.abs(a.x - self.x);
-        const oy = b.h / 2 + 58 - Math.abs(a.y - self.y);
-        if (ox > 0 && oy > 0) {
-          moved = true;
-          if (ox < oy) a.x += a.x < self.x ? -ox : ox;
-          else a.y += a.y <= self.y ? -oy : oy;
-        }
-      }
-      for (const j of shown) {
-        if (j <= i) continue;
-        const o = pts[j]!;
-        const q = box[j]!;
-        const ox = (b.w + q.w) / 2 - Math.abs(a.x - o.x);
-        const oy = (b.h + q.h) / 2 - Math.abs(a.y - o.y);
-        if (ox <= 0 || oy <= 0) continue;
-        moved = true;
-        if (ox < oy) {
-          const s = a.x <= o.x ? -1 : 1;
-          a.x += (s * ox) / 2;
-          o.x -= (s * ox) / 2;
-        } else {
-          const s = a.y <= o.y ? -1 : 1;
-          a.y += (s * oy) / 2;
-          o.y -= (s * oy) / 2;
-        }
+  const targets = aims.map((a) => at(a.to));
+  // La place dépend du palet seul : toucher un choix ne fait pas bouger les autres.
+  const spots = placePucks(
+    targets,
+    aims.map(() => ({ w: PUCK_PX, h: PUCK_PX })),
+    bodies,
+    size,
+    SCREEN_EDGE,
+  );
+  aims.forEach((a, i) => {
+    const el = els[i];
+    const s = spots[i]!;
+    const t = targets[i]!;
+    if (el) {
+      el.style.transform = `translate(${s.x}px, ${s.y}px)`;
+      const name = el.children[1] as HTMLElement | undefined;
+      if (name) {
+        // Le nom se met du côté du palet qui cache le moins les joueurs et les autres choix.
+        const box = { w: name.offsetWidth, h: name.offsetHeight };
+        const others = spots
+          .filter((_, j) => j !== i)
+          .map((o) => ({ ...o, w: PUCK_PX, h: PUCK_PX }));
+        const n = placeName(s, PUCK_PX, box, [...bodies, ...others], size, SCREEN_EDGE);
+        name.style.transform = `translate(${n.x - s.x}px, ${n.y - s.y}px) translate(-50%, -50%)`;
       }
     }
-    for (const i of shown) clampIn(i);
-    if (!moved) break;
-  }
-  pts.forEach((pt, i) => {
-    const el = els[i];
-    if (!el) return;
-    el.style.visibility = pt.off ? 'hidden' : 'visible';
-    el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, -50%)`;
+    const line = stems[i];
+    if (!line) return;
+    const far = Math.hypot(s.x - t.x, s.y - t.y) > PUCK_PX / 2;
+    line.style.display = far && a.kind !== 'stay' ? '' : 'none';
+    line.setAttribute('x1', `${s.x}`);
+    line.setAttribute('y1', `${s.y}`);
+    line.setAttribute('x2', `${t.x}`);
+    line.setAttribute('y2', `${t.y}`);
   });
 }
+
+/** Bords de l'écran où ne poser ni palet ni nom (px) : le choix de vue est en bas. */
+const SCREEN_EDGE = { top: 6, left: 6, right: 6, bottom: 62 };
+/** Côté (px) de la zone à toucher d'un palet. */
+const PUCK_PX = 54;
 
 /**
  * Partenaires et adversaires hors de l'écran : une pastille sur le bord indique où ils sont
@@ -460,7 +538,8 @@ function placeEdgeMarkers(
     x *= k;
     y *= k;
     const px = Math.max(26, Math.min(size.w - 26, ((x + 1) / 2) * size.w));
-    const py = Math.max(130, Math.min(size.h - 130, ((1 - y) / 2) * size.h));
+    const edge = Math.min(130, size.h * 0.2);
+    const py = Math.max(edge, Math.min(size.h - edge, ((1 - y) / 2) * size.h));
     const angle = Math.atan2(-y, x);
     el.style.display = 'flex';
     el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
