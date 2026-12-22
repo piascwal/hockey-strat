@@ -29,9 +29,7 @@ import {
   Maximize,
   Menu,
   Minimize2,
-  Pause,
   Pencil,
-  Play,
   Plus,
   Redo2,
   RotateCcw,
@@ -40,9 +38,7 @@ import {
   Share2,
   Shield,
   SkipBack,
-  SkipForward,
   Sparkles,
-  Star,
   StickyNote,
   Timer,
   Trash2,
@@ -171,6 +167,66 @@ const ShotArrow = hockeyIcon(
   'ShotArrow',
 );
 
+/** Pleins et un peu de travers, comme découpés dans du ruban. */
+const Play = hockeyIcon(
+  () => <path d="M6.5 3.6l14 8-13 8.9z" fill="currentColor" strokeWidth={1.6} />,
+  'Play',
+);
+
+const Pause = hockeyIcon(
+  () => (
+    <path d="M6 4.4l4-.4v16l-4.2-.3zM14 4l4 .3-.2 15.7H14z" fill="currentColor" strokeWidth={1} />
+  ),
+  'Pause',
+);
+
+const Back = hockeyIcon(
+  () => (
+    <path
+      d="M12.8 3.6L4.4 12l8.6 8.4M5 12h15.6"
+      strokeWidth={3.4}
+      strokeLinecap="butt"
+      strokeLinejoin="miter"
+    />
+  ),
+  'Back',
+);
+
+const Home = hockeyIcon(
+  () => (
+    <path
+      d="M3 11.6L12 3.8l9 7.8M5.6 9.6v10.2h12.8V9.6M12 20v-5.4"
+      strokeWidth={2.8}
+      strokeLinecap="butt"
+      strokeLinejoin="miter"
+    />
+  ),
+  'Home',
+);
+
+const Next = hockeyIcon(
+  () => (
+    <path
+      d="M4 4.4l11 7.6-10.8 7.8zM17.4 4l3.4.3-.2 15.6-3.4.1z"
+      fill="currentColor"
+      strokeWidth={1.2}
+    />
+  ),
+  'Next',
+);
+
+/** L'étoile, coupée aux ciseaux. */
+const Star = hockeyIcon(
+  () => (
+    <path
+      d="M12.3 1.8l2.7 7 7.4.2-5.8 4.7 2.3 7.4-6.6-4.3-6.2 4.5 2-7.5L2 9.6l7.4-.5z"
+      strokeWidth={2}
+      strokeLinejoin="miter"
+    />
+  ),
+  'Star',
+);
+
 /** Pion de joueur (rond plein) : la couleur reprend celle de l'équipe sur la glace. */
 function playerToken(fill: string, displayName: string): IconComponent {
   return hockeyIcon(
@@ -187,8 +243,8 @@ function playerToken(fill: string, displayName: string): IconComponent {
 const Me = hockeyIcon(
   () => (
     <>
-      <circle cx="12" cy="12" r="9" stroke="#ffc531" strokeWidth={2.4} />
-      <circle cx="12" cy="12" r="6" fill="#1e6fd9" stroke="none" />
+      <circle cx="12" cy="12" r="9" stroke="var(--tape)" strokeWidth={2.4} />
+      <circle cx="12" cy="12" r="6" fill="#101C47" stroke="none" />
     </>
   ),
   'Me',
@@ -203,13 +259,14 @@ const ICONS = {
   eraser: Eraser,
   check: Check,
   close: X,
+  home: Home,
   play: Play,
   pause: Pause,
   prev: SkipBack,
-  next: SkipForward,
+  next: Next,
   settings: Settings,
   steps: ListOrdered,
-  back: ArrowLeft,
+  back: Back,
   zoom: ZoomIn,
   save: Save,
   'zoom-out': ZoomOut,
@@ -261,8 +318,8 @@ const ICONS = {
   carry: CarryStraight,
   pass: PassArrow,
   shot: ShotArrow,
-  ally: playerToken('#1e6fd9', 'Ally'),
-  opponent: playerToken('#d63a3a', 'Opponent'),
+  ally: playerToken('#101C47', 'Ally'),
+  opponent: playerToken('#C8102E', 'Opponent'),
   me: Me,
 } satisfies Record<string, IconComponent>;
 

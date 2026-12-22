@@ -52,7 +52,7 @@ export const PathOverlay = memo(function PathOverlay({
               <path
                 d={polyline(points)}
                 fill="none"
-                stroke="#ff8a1f"
+                stroke="#F07A13"
                 strokeWidth={0.9}
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -95,8 +95,8 @@ export const PathOverlay = memo(function PathOverlay({
         if (!pf) return null;
         return (
           <g key={`protect-${id}`} transform={`translate(${pf.pos.x} ${pf.pos.y - 1.9})`}>
-            <circle r={0.75} fill="#fff" stroke="#1fa35b" strokeWidth={0.12} />
-            <IconSvg name="shield" x={-0.5} y={-0.5} size={1} color="#1fa35b" />
+            <circle r={0.75} fill="#fff" stroke="#12924F" strokeWidth={0.12} />
+            <IconSvg name="shield" x={-0.5} y={-0.5} size={1} color="#12924F" />
           </g>
         );
       })}
@@ -122,7 +122,7 @@ function PuckActionPath({
 }) {
   const a = step.puck;
   if (a.type === 'none') return null;
-  const color = '#10233d';
+  const color = '#0B1027';
   let to: Vec2 | null = null;
   if ((a.type === 'pass' || a.type === 'take') && a.to)
     to = endFrame.players[a.to]?.stick.blade ?? null;
@@ -181,7 +181,7 @@ function Halo({ points }: { points: readonly Vec2[] }) {
     <path
       d={polyline(points)}
       fill="none"
-      stroke="#ff8a1f"
+      stroke="#F07A13"
       strokeWidth={0.9}
       strokeLinecap="round"
       strokeLinejoin="round"

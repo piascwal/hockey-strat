@@ -1,10 +1,11 @@
 import type { TeamSide } from '@hockey-strat/engine';
 
 export const TEAM_COLORS: Record<TeamSide, { fill: string; dark: string; light: string }> = {
-  home: { fill: '#1e6fd9', dark: '#0f4a9c', light: 'rgba(30,111,217,0.16)' },
-  away: { fill: '#d63a3a', dark: '#9b1f1f', light: 'rgba(214,58,58,0.2)' },
+  home: { fill: '#101C47', dark: '#050A1F', light: 'rgba(16,28,71,0.16)' },
+  away: { fill: '#C8102E', dark: '#7D0A1D', light: 'rgba(200,16,46,0.18)' },
 };
 
-export const FOCUS_COLOR = '#ffc531';
-export const STICK_COLOR = '#4a3421';
-export const PEN_COLORS = ['#10233d', '#d63a3a', '#1e6fd9', '#1fa35b', '#ff8a1f', '#8b3fd9'];
+/** Repère « Moi » de la 3D ; en 2D, il prend la couleur du ruban de l'enfant (--tape). */
+export const FOCUS_COLOR = '#FF4014';
+export const STICK_COLOR = '#8A5A2B';
+export const PEN_COLORS = ['#0B1027', '#C8102E', '#101C47', '#12924F', '#F07A13', '#8B3FD9'];

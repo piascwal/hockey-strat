@@ -17,7 +17,8 @@ import { GoalBurst } from '../playback/GoalBurst';
 import { usePlayback } from '../playback/usePlayback';
 import { Icon } from '../../shared/ui/Icon';
 import { ChoiceLayer } from '../play/ChoiceLayer';
-import { GRADE_COLORS, GRADE_LABELS } from '../play/grades';
+import { GRADE_COLORS } from '../play/grades';
+import { GradeStamp } from '../play/GradeStamp';
 import { ViewSwitch, useViewMode } from '../play3d/viewMode';
 import { OUTCOMES, SIM_RULES, SIM_SITUATIONS } from '../../content/sim/match';
 import { buildTurn } from '../../content/sim/turn';
@@ -26,10 +27,10 @@ const View3D = lazy(() => import('../play3d/View3D'));
 
 type Phase = 'setup' | 'playing' | 'choosing' | 'resolving' | 'result' | 'over';
 
-const LEVELS: { level: FlowLevel; label: string; hint: string }[] = [
-  { level: 1, label: 'Facile', hint: 'Les adversaires se trompent souvent' },
-  { level: 2, label: 'Moyen', hint: 'Ils lisent le jeu de temps en temps' },
-  { level: 3, label: 'Difficile', hint: 'Ils devinent tes passes' },
+const LEVELS: { level: FlowLevel; label: string }[] = [
+  { level: 1, label: 'Les débutants' },
+  { level: 2, label: 'Les malins' },
+  { level: 3, label: 'Les champions' },
 ];
 
 /**
@@ -169,22 +170,20 @@ export function SimMatchScreen({ onBack }: { onBack(): void }) {
           <button className="icon-btn" onClick={onBack} aria-label="Retour">
             <Icon name="back" />
           </button>
-          <div className="title">Simulation (essai)</div>
+          <div className="title">Match</div>
         </div>
         <div className="page sim-setup">
-          <p>
-            Un match de {SIM_RULES.turns} décisions. À chaque choix, l’adversaire réagit et l’action
-            continue : montée, face au gardien, coin, repli… Même un bon choix ne marche pas à tous
-            les coups : c’est le hockey !
-          </p>
-          <h2>Choisis le niveau des adversaires</h2>
-          <div className="cards">
+          <p className="big-line">{SIM_RULES.turns} choix pour gagner le match.</p>
+          <h2>Contre qui ?</h2>
+          <div className="foes">
             {LEVELS.map((l) => (
-              <button key={l.level} className="card" onClick={() => start(l.level)}>
-                <div className="card-title with-icon">
-                  <Icon name="play" /> {l.label}
-                </div>
-                <div className="card-desc">{l.hint}</div>
+              <button key={l.level} className="tape strip" onClick={() => start(l.level)}>
+                <span className="level-pucks" aria-hidden>
+                  {LEVELS.map((x) => (
+                    <span key={x.level} className={x.level <= l.level ? 'on' : ''} />
+                  ))}
+                </span>
+                <span>{l.label}</span>
               </button>
             ))}
           </div>
@@ -209,11 +208,10 @@ export function SimMatchScreen({ onBack }: { onBack(): void }) {
           <Icon name="back" />
         </button>
         <div className="title sim-score">
-          <span className="sim-us">Nous {score?.us ?? 0}</span> –{' '}
+          <span className="sim-us">Nous {score?.us ?? 0}</span>
           <span className="sim-them">{score?.them ?? 0} Eux</span>
           <small>
-            {' '}
-            · {Math.min(done.length + (phase === 'result' ? 0 : 1), SIM_RULES.turns)}/
+            {Math.min(done.length + (phase === 'result' ? 0 : 1), SIM_RULES.turns)}/
             {SIM_RULES.turns}
           </small>
         </div>
@@ -227,8 +225,7 @@ export function SimMatchScreen({ onBack }: { onBack(): void }) {
       <div className="board-wrap">
         {phase === 'choosing' ? (
           <div className="caption prompt">
-            <div className="cap-title">{sit.prompt}</div>
-            <div className="cap-hint">{sit.title} · touche ton choix sur la glace</div>
+            <div className="cap-title">{sit.prompt.replace(/-(?=tu\b)/g, '\u2011')}</div>
           </div>
         ) : phase === 'resolving' && reaction ? (
           <div className="caption">
@@ -280,18 +277,16 @@ export function SimMatchScreen({ onBack }: { onBack(): void }) {
 
       {phase === 'result' && t && outcome && chosen && (
         <div className="quiz-panel play-end sim-result">
-          <div className="quiz-prompt" style={{ color: outcome.good ? undefined : '#d9480f' }}>
+          <div className="quiz-prompt" style={{ color: outcome.good ? undefined : 'var(--ko)' }}>
             {outcome.title}
           </div>
-          <div className="sim-choice" style={{ borderColor: GRADE_COLORS[t.grade] }}>
-            <b style={{ color: GRADE_COLORS[t.grade] }}>
-              {chosen.label} · {GRADE_LABELS[t.grade]}
-            </b>
+          <div className="sim-choice">
+            <GradeStamp grade={t.grade} />
             <div>{verdict(t.grade, outcome.good, chosen.explanation)}</div>
           </div>
           <button className="btn primary play-next" onClick={next}>
             <span>
-              {turn.result!.state.over ? 'Voir le bilan du match' : 'Continuer'}
+              {turn.result!.state.over ? 'Fin du match' : 'Continuer'}
               {!turn.result!.state.over && (
                 <small>
                   {t.faceoff ? 'Engagement, puis ' : ''}
@@ -309,10 +304,9 @@ export function SimMatchScreen({ onBack }: { onBack(): void }) {
 
 /** Le message qui relie la qualité du choix et ce qui s'est passé (le hasard existe). */
 function verdict(grade: FlowTurn['grade'], good: boolean, explanation: string): string {
-  if (grade === 'good' && !good)
-    return `Bon choix ! Cette fois, ça n’a pas marché : ça arrive. ${explanation}`;
+  if (grade === 'good' && !good) return 'Bonne idée, pas de chance cette fois. Continue !';
   if (grade === 'good') return explanation;
-  if (good) return `Ça a marché… mais c’était risqué. ${explanation}`;
+  if (good) return `Ouf, ça passe ! ${explanation}`;
   return explanation;
 }
 
@@ -339,14 +333,14 @@ function Recap({ flow, onAgain, onBack }: { flow: FlowState; onAgain(): void; on
         <div className="sim-final">
           <div className="sim-final-title">{title}</div>
           <div className="sim-final-score">
-            <span className="sim-us">Nous {flow.us}</span> –{' '}
+            <span className="sim-us">Nous {flow.us}</span>
             <span className="sim-them">{flow.them} Eux</span>
           </div>
           <div className="sim-final-good">
             {good} bons choix sur {flow.history.length}
           </div>
         </div>
-        <h2>Par compétence</h2>
+        <h2>Tes points forts</h2>
         <ul className="sim-skills">
           {[...skills].map(([skill, s]) => (
             <li key={skill}>
@@ -360,8 +354,8 @@ function Recap({ flow, onAgain, onBack }: { flow: FlowState; onAgain(): void; on
             </li>
           ))}
         </ul>
-        <h2>Tes décisions</h2>
-        <ol className="play-recap">
+        <h2>Tes choix</h2>
+        <ol className="sim-log">
           {flow.history.map((h, i) => {
             const sit = SIM_SITUATIONS[h.situation]!;
             const c = sit.choices.find((x) => x.id === h.choice)!;

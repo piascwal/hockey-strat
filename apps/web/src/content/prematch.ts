@@ -140,9 +140,9 @@ const eyesUp = scenario({
     },
   ]),
   drawings: [
-    look('pm-eyes-s2', P(11, 12.4), P(14, 6.2), '#1e6fd9', 'l1'),
-    look('pm-eyes-s2', P(11.6, 13.2), P(14.8, 13), '#d63a3a', 'l2'),
-    look('pm-eyes-s2', P(11.6, 12.6), P(26, 10.4), '#ff8a1f', 'l3'),
+    look('pm-eyes-s2', P(11, 12.4), P(14, 6.2), '#101C47', 'l1'),
+    look('pm-eyes-s2', P(11.6, 13.2), P(14.8, 13), '#C8102E', 'l2'),
+    look('pm-eyes-s2', P(11.6, 12.6), P(26, 10.4), '#F07A13', 'l3'),
   ],
 });
 

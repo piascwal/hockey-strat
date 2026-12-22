@@ -6,7 +6,10 @@ export const RinkLayer = memo(function RinkLayer({ surface }: { surface: Surface
   const { length: L, width: W, cornerRadius: r } = surface;
   return (
     <g pointerEvents="none">
-      <rect x={-0.5} y={-0.5} width={L + 1} height={W + 1} rx={r + 0.5} fill={surface.boardColor} />
+      {/* La bande : ombre, plastique blanc, puis le bas de bande jaune. */}
+      <rect x={-0.8} y={-0.8} width={L + 1.6} height={W + 1.6} rx={r + 0.8} fill="#0A1230" />
+      <rect x={-0.65} y={-0.65} width={L + 1.3} height={W + 1.3} rx={r + 0.65} fill="#FBFAF4" />
+      <rect x={-0.25} y={-0.25} width={L + 0.5} height={W + 0.5} rx={r + 0.25} fill="#FF4014" />
       <rect x={0} y={0} width={L} height={W} rx={r} fill={surface.iceColor} />
       {surface.markings.map((m, i) => (
         <MarkingShape key={i} m={m} />
@@ -22,7 +25,7 @@ export const RinkLayer = memo(function RinkLayer({ surface }: { surface: Surface
               width={Math.abs(g.depth)}
               height={g.mouthWidth}
               fill="url(#net)"
-              stroke="#c22"
+              stroke="#C8102E"
               strokeWidth={0.12}
               rx={0.2}
             />

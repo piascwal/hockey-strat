@@ -1,11 +1,23 @@
 import { useState } from 'react';
 import { type PlayTree } from '@hockey-strat/engine';
-import { PLAY_GROUPS, PLAY_TREES } from '../../content/play';
+import { PLAY_GROUPS } from '../../content/play';
 import { Icon } from '../../shared/ui/Icon';
+import { Vignette } from '../board/Vignette';
 import { PlayRunner } from './PlayRunner';
 import { followUpFor } from '../../content/play/followUps';
 
-/** Liste des actions à jouer, par situation ; on peut en jouer une ou les enchaîner. */
+/** La difficulté en palets : 1, 2 ou 3. */
+function LevelPucks({ level }: { level: number }) {
+  return (
+    <span className="level-pucks" role="img" aria-label={`Niveau ${level}`}>
+      {[1, 2, 3].map((i) => (
+        <span key={i} className={i <= level ? 'on' : ''} />
+      ))}
+    </span>
+  );
+}
+
+/** Les actions à jouer, en images ; on en joue une, ou toute une famille à la suite. */
 export function PlayScreen({ onBack }: { onBack(): void }) {
   // `series` : enchaînement demandé (on affiche « 3/17 ») ; sinon, après une action seule,
   // « Action suivante » propose naturellement la suivante de la liste.
@@ -55,45 +67,34 @@ export function PlayScreen({ onBack }: { onBack(): void }) {
         <div className="title">Jouer l’action</div>
       </div>
       <div className="page">
-        <button
-          className="btn primary pack-run"
-          style={{ marginTop: 8 }}
-          onClick={() => setRun({ trees: ordered, index: 0, series: true })}
-        >
-          <Icon name="play" /> Tout enchaîner ({PLAY_TREES.length} actions)
-        </button>
         {PLAY_GROUPS.map((g) => (
           <section key={g.id}>
             <div className="group-head">
-              <div>
-                <h2>{g.title}</h2>
-                <p className="pack-desc">{g.description}</p>
-              </div>
+              <h2>{g.title}</h2>
               {g.trees.length > 1 && (
                 <button
-                  className="btn"
+                  className="chain-btn"
+                  aria-label={`Enchaîner : ${g.title}`}
                   onClick={() => setRun({ trees: g.trees, index: 0, series: true })}
                 >
-                  <Icon name="play" size={18} /> Enchaîner
+                  <Icon name="play" size={16} /> Tout jouer
                 </button>
               )}
             </div>
-            <div className="cards">
+            <div className="cards scenes">
               {g.trees.map((t) => (
                 <button
                   key={t.id}
-                  className="card"
+                  className="scene"
                   onClick={() =>
                     setRun({ trees: ordered, index: ordered.indexOf(t), series: false })
                   }
                 >
-                  <div className="card-title with-icon">
-                    <Icon name="play" /> {t.title}
-                  </div>
-                  {t.description && <div className="card-desc">{t.description}</div>}
-                  <div className="tags">
-                    <span className={`tag level level-${t.level ?? 1}`}>Niveau {t.level ?? 1}</span>
-                  </div>
+                  <Vignette tree={t} />
+                  <span className="tape scene-title">
+                    {t.title}
+                    <LevelPucks level={t.level ?? 1} />
+                  </span>
                 </button>
               ))}
             </div>

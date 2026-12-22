@@ -2,8 +2,8 @@ import type { Frame, PlayChoice, Vec2 } from '@hockey-strat/engine';
 import { useBoard } from '../board/BoardContext';
 import { IconSvg, resolveIcon } from '../../shared/ui/Icon';
 
-const BUBBLE_PX = 24;
-const DISTANCE_PX = 92;
+const BUBBLE_PX = 26;
+const DISTANCE_PX = 96;
 const MIN_GAP = (58 * Math.PI) / 180;
 
 /**
@@ -32,6 +32,20 @@ export function layoutChoices(angles: readonly number[], minGap = MIN_GAP): numb
   const result: number[] = [];
   order.forEach((o, k) => (result[o.i] = out[k]!));
   return result;
+}
+
+/** Coupe une étiquette longue en deux lignes à peu près égales. */
+export function wrapLabel(label: string, max = 16): string[] {
+  if (label.length <= max) return [label];
+  const words = label.split(' ');
+  let best = [label];
+  let bestLen = label.length;
+  for (let i = 1; i < words.length; i++) {
+    const rows = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+    const len = Math.max(rows[0]!.length, rows[1]!.length);
+    if (len < bestLen) [best, bestLen] = [rows, len];
+  }
+  return best;
 }
 
 export interface Box {
@@ -158,7 +172,9 @@ export function ChoiceLayer({
   const r = px(BUBBLE_PX);
   const font = px(12.5);
   const gap = px(4);
-  const labelH = font * 1.7;
+  const lineH = font * 1.25;
+  const lines = choices.map((c) => wrapLabel(c.label));
+  const labelH = Math.max(...lines.map((l) => l.length)) * lineH + px(8);
 
   // Monde ↔ vue (en portrait, le terrain est pivoté : vue = (y, L - x)).
   const toView = (p: Vec2): Vec2 => (portrait ? { x: p.y, y: L - p.x } : p);
@@ -169,8 +185,11 @@ export function ChoiceLayer({
     const t = toView(c.at);
     return Math.atan2(t.y - fromV.y, t.x - fromV.x);
   });
-  const widths = choices.map((c) => Math.max(2 * r, c.label.length * font * 0.56 + px(14)));
+  const widths = choices.map((_, i) =>
+    Math.max(2 * r, Math.max(...lines[i]!.map((l) => l.length)) * font * 0.62 + px(18)),
+  );
   const margin = px(8);
+  const top = portrait ? 0 : px(52);
   const centers = layoutBubbles({
     from: fromV,
     angles,
@@ -180,9 +199,11 @@ export function ChoiceLayer({
     distance: px(DISTANCE_PX),
     bounds: {
       x: visible.x + margin,
-      y: visible.y + margin,
+      // En paysage, la question est posée en haut du terrain.
+      y: visible.y + margin + top,
       w: visible.w - 2 * margin,
-      h: visible.h - 2 * margin,
+      // Le bas est pris par le choix de vue.
+      h: visible.h - 2 * margin - top - px(50),
     },
     obstacles: Object.values(frame.players).map((p) => ({
       c: toView(p.pos),
@@ -192,7 +213,12 @@ export function ChoiceLayer({
     padding: px(6),
   });
 
-  const placed = choices.map((c, i) => ({ c, pos: toWorld(centers[i]!), labelW: widths[i]! }));
+  const placed = choices.map((c, i) => ({
+    c,
+    pos: toWorld(centers[i]!),
+    labelW: widths[i]!,
+    lines: lines[i]!,
+  }));
 
   return (
     <g className="choice-layer">
@@ -203,14 +229,15 @@ export function ChoiceLayer({
           y1={from.y}
           x2={pos.x}
           y2={pos.y}
-          stroke="#ff8a1f"
+          stroke="#0B1027"
+          strokeOpacity={0.55}
           strokeWidth={px(3)}
           strokeDasharray={`${px(7)} ${px(5)}`}
           strokeLinecap="round"
           pointerEvents="none"
         />
       ))}
-      {placed.map(({ c, pos, labelW }) => (
+      {placed.map(({ c, pos, labelW, lines: rows }) => (
         // Étiquettes sous les bulles : elles ne captent pas le toucher.
         <g
           key={`label-${c.id}`}
@@ -221,22 +248,26 @@ export function ChoiceLayer({
             x={-labelW / 2}
             y={r + gap}
             width={labelW}
-            height={labelH}
-            rx={font * 0.5}
-            fill="#0f2744"
-            opacity={0.92}
+            height={rows.length * lineH + px(8)}
+            fill="#FBFAF4"
+            stroke="#0B1027"
+            strokeOpacity={0.35}
+            strokeWidth={px(1)}
           />
-          <text
-            y={r + gap + labelH / 2}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fontSize={font}
-            fontWeight={800}
-            fill="#fff"
-            style={{ fontFamily: 'system-ui, sans-serif' }}
-          >
-            {c.label}
-          </text>
+          {rows.map((row, k) => (
+            <text
+              key={k}
+              y={r + gap + px(4) + (k + 0.5) * lineH}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={font}
+              fontWeight={700}
+              fill="#0B1027"
+              style={{ fontFamily: 'var(--font-body)' }}
+            >
+              {row}
+            </text>
+          ))}
         </g>
       ))}
       {placed.map(({ c, pos }, i) => {
@@ -256,9 +287,11 @@ export function ChoiceLayer({
             aria-label={c.label}
           >
             <circle r={r * 1.15} fill="transparent" />
-            <circle r={r} fill="#fff" stroke="#ff8a1f" strokeWidth={px(3)} />
+            <circle r={r} cy={px(4)} fill="#000" />
+            <circle r={r} fill="#0B1027" />
+            <circle r={r * 0.84} fill="none" stroke="var(--tape)" strokeWidth={px(3)} />
             {icon && (
-              <IconSvg name={icon} x={-r * 0.62} y={-r * 0.62} size={r * 1.24} color="#10233d" />
+              <IconSvg name={icon} x={-r * 0.62} y={-r * 0.62} size={r * 1.24} color="#FBFAF4" />
             )}
           </g>
         );

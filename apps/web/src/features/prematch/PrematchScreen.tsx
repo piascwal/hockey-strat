@@ -34,17 +34,13 @@ export function PrematchScreen({ onBack }: { onBack(): void }) {
         </div>
       </div>
       <div className="page prematch-level">
-        <div className="level-head">
-          <span className="level-num">Niveau {level.level}</span>
-          <span className="level-name">{level.title}</span>
-        </div>
+        <h1 className="level-name">{level.title}</h1>
         <ul className="rule-list">
           {level.rules.map((r) => (
             <li key={r.id}>
-              <button onClick={() => setOpen(r)}>
-                <Icon name={r.icon} size={34} />
+              <button className="tape strip" onClick={() => setOpen(r)}>
+                <Icon name={r.icon} size={34} strokeWidth={2.6} />
                 <span>{r.title}</span>
-                <Icon name="play" size={20} />
               </button>
             </li>
           ))}
@@ -62,11 +58,11 @@ export function PrematchScreen({ onBack }: { onBack(): void }) {
         <div style={{ flex: 1 }} />
         {last ? (
           <button className="btn primary big" onClick={onBack}>
-            Prêt pour le match ! <Icon name="check" size={20} />
+            Je suis prêt ! <Icon name="check" size={20} />
           </button>
         ) : (
           <button className="btn primary big" onClick={() => setLevelIdx(levelIdx + 1)}>
-            Niveau {PREMATCH[levelIdx + 1]!.level} <Icon name="next" size={20} />
+            {PREMATCH[levelIdx + 1]!.title} <Icon name="next" size={20} />
           </button>
         )}
       </div>
@@ -111,7 +107,7 @@ function RuleDetail({ rule, onBack }: { rule: PrematchRule; onBack(): void }) {
             <div className="rule-more">{rule.more}</div>
           ) : (
             <button className="link-btn" onClick={() => setMore(true)}>
-              Plus d’explications
+              Pourquoi ?
             </button>
           ))}
       </div>
