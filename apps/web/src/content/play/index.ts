@@ -49,7 +49,7 @@ export const PLAY_GROUPS: PlayGroup[] = [
   },
   {
     id: 'u9',
-    title: 'Format U9 / U11 (tiers de glace, FFHG)',
+    title: 'Petit terrain',
     description: 'Les 4 verbes du palet, les règles et le jeu à deux, sur tiers de glace.',
     trees: byLevel([ffhgVerbs, ffhgRules, ffhgTwoOnTwo]),
   },

@@ -171,7 +171,7 @@ export function DecisionSheet({ stepIndex, onClose }: { stepIndex: number; onClo
 
   return (
     <Sheet title="Question de quiz" onClose={onClose}>
-      <p style={{ margin: '0 0 6px', fontSize: 14, color: '#6a7b93' }}>
+      <p style={{ margin: '0 0 6px', fontSize: 14, color: 'var(--rubber-soft)' }}>
         La lecture s’arrête au début de l’étape {stepIndex + 1} et pose la question. La bonne
         réponse joue la suite de la stratégie.
       </p>

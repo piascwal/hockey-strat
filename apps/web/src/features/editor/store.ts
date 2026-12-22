@@ -30,7 +30,7 @@ const DEFAULT_PREFS: Prefs = {
   view: 'full',
   notation: true,
   carryStyle: 'small',
-  penColor: '#10233d',
+  penColor: '#0B1027',
   penArrow: true,
   speed: 1,
   stepByStep: false,

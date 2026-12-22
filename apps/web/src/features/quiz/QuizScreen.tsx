@@ -53,7 +53,6 @@ export function QuizScreen({ onBack, initial }: { onBack(): void; initial?: Scen
           return (
             <section key={pack.id}>
               <h2>{pack.title}</h2>
-              <p className="pack-desc">{pack.description}</p>
               <button className="btn pack-run" onClick={() => setRunning(questions)}>
                 <Icon name="play" /> Lancer la série ({questions.length} questions)
               </button>
