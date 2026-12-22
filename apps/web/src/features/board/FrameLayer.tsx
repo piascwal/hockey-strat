@@ -7,7 +7,7 @@ import {
   type Vec2,
 } from '@hockey-strat/engine';
 import { useBoard } from './BoardContext';
-import { FOCUS_COLOR, STICK_COLOR, TEAM_COLORS } from './colors';
+import { STICK_COLOR, TEAM_COLORS } from './colors';
 
 export type ReachDisplay = 'opponents' | 'all' | 'none';
 
@@ -86,7 +86,7 @@ const ReachZone = memo(function ReachZone({
       <circle
         r={entry.reach + STICK.dekeMargin}
         fill="none"
-        stroke={warning ? '#ff8a1f' : c.fill}
+        stroke={warning ? '#F07A13' : c.fill}
         strokeOpacity={warning ? 0.95 : 0.4}
         strokeWidth={warning ? 0.14 : 0.07}
         strokeDasharray="0.35 0.35"
@@ -94,7 +94,7 @@ const ReachZone = memo(function ReachZone({
       {/* Portée de crosse. */}
       <circle
         r={entry.reach}
-        fill={threat ? 'rgba(214,58,58,0.42)' : c.light}
+        fill={threat ? 'rgba(200,16,46,0.42)' : c.light}
         stroke={c.fill}
         strokeOpacity={threat ? 1 : 0.75}
         strokeWidth={threat ? 0.18 : 0.1}
@@ -161,12 +161,18 @@ export const PlayerToken = memo(function PlayerToken({
           <circle
             r={r + 0.55}
             fill="none"
-            stroke="#ff8a1f"
+            stroke="#F07A13"
             strokeWidth={0.18}
             strokeDasharray="0.4 0.25"
           />
         )}
-        {entry.focus && <circle r={r + 0.3} fill="none" stroke={FOCUS_COLOR} strokeWidth={0.26} />}
+        {entry.focus && (
+          // « Moi » : un tour de ruban, à la couleur choisie par l'enfant.
+          <>
+            <circle r={r + 0.46} fill="#0B1027" />
+            <circle r={r + 0.38} fill="var(--tape)" />
+          </>
+        )}
         <g transform={`rotate(${deg})`}>
           {/* « Nez » = orientation du joueur. */}
           <path
@@ -192,10 +198,9 @@ export const PlayerToken = memo(function PlayerToken({
           transform={portrait ? 'rotate(90)' : undefined}
           textAnchor="middle"
           dominantBaseline="central"
-          fontSize={(label.length >= 3 ? 0.6 : 0.9) * tokenScale}
-          fontWeight={800}
+          fontSize={(label.length >= 3 ? 0.62 : 0.98) * tokenScale}
           fill="#fff"
-          style={{ fontFamily: 'system-ui, sans-serif' }}
+          style={{ fontFamily: 'var(--font-title)' }}
         >
           {label}
         </text>
@@ -212,7 +217,7 @@ export function Puck({ pos, ghost }: { pos: Vec2; ghost?: boolean }) {
         cx={pos.x}
         cy={pos.y}
         r={0.34 * Math.sqrt(tokenScale)}
-        fill="#111"
+        fill="#0B1027"
         stroke="#fff"
         strokeWidth={0.07}
       />

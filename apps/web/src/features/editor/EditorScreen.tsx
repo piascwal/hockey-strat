@@ -153,8 +153,8 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
     <div className="screen">
       {!immersive && (
         <div className="topbar">
-          <button className="icon-btn" onClick={onOpenMenu} aria-label="Menu">
-            <Icon name="menu" />
+          <button className="icon-btn" onClick={onOpenMenu} aria-label="Accueil">
+            <Icon name="home" />
           </button>
           <div style={{ flex: 1 }} />
           {!playing && (
@@ -354,28 +354,21 @@ export function EditorScreen({ onOpenMenu }: { onOpenMenu(): void }) {
         {helpVisible && (
           <div className="help-overlay">
             <div className="help-card" style={{ pointerEvents: 'auto' }}>
-              <b>Comment ça marche ?</b>
+              <b className="help-title">Avec tes doigts</b>
               <ul className="help-list">
                 <li>
-                  <Icon name="ally" size={20} /> <b>Glisse</b> un joueur pour le placer
+                  <Icon name="ally" size={26} /> Glisse un joueur ou le palet
                 </li>
                 <li>
-                  <Icon name="stop" size={20} /> <b>Appui long</b> : outils, joueurs, stylo…
+                  <Icon name="plus" size={26} /> Ajoute une étape
                 </li>
                 <li>
-                  <Icon name="plus" size={20} /> Ajoute une <b>étape</b>, puis glisse les joueurs
-                </li>
-                <li>
-                  <Icon name="puck" size={20} /> Glisse le <b>palet</b> sur un joueur ou dans la
-                  cage
-                </li>
-                <li>
-                  <Icon name="zoom" size={20} /> <b>Deux doigts</b> pour zoomer
+                  <Icon name="stop" size={26} /> Appuie longtemps : les outils
                 </li>
               </ul>
               <div style={{ textAlign: 'right', marginTop: 8 }}>
                 <button className="btn primary" onClick={() => setPrefs({ seenHelp: true })}>
-                  Compris
+                  C’est parti !
                 </button>
               </div>
             </div>
@@ -478,7 +471,7 @@ function Caption({
     return (
       <div className="caption" style={{ pointerEvents: 'none' }}>
         <div className="cap-title">Départ</div>
-        <div className="cap-hint">Place les joueurs · appui long = outils</div>
+        <div className="cap-hint">Place les joueurs</div>
       </div>
     );
   }

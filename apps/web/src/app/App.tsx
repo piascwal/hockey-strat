@@ -6,6 +6,7 @@ import { createStarterScenario } from '../features/editor/starter';
 import { exportScenario, importScenarioFile } from '../features/library/io';
 import { LibraryScreen } from '../features/library/LibraryScreen';
 import { repository } from '../features/library/storage';
+import { HomeScreen } from '../features/home/HomeScreen';
 import { LearnScreen } from '../features/learn/LearnScreen';
 import { QuizScreen } from '../features/quiz/QuizScreen';
 import { PlayScreen } from '../features/play/PlayScreen';
@@ -19,6 +20,7 @@ import { DiscardGuardHost, confirmDiscard } from '../features/editor/guard';
 import { saveViewMode } from '../features/play3d/viewMode';
 
 type Route =
+  | { name: 'home' }
   | { name: 'board' }
   | { name: 'library' }
   | { name: 'quiz'; scenario?: Scenario }
@@ -28,23 +30,36 @@ type Route =
   | { name: 'play' }
   | { name: 'prematch' };
 
-/** Navigation volontairement simple (pas de routeur) : quelques écrans plein écran. */
+/** Navigation volontairement simple (pas de routeur) : l'accueil, puis des écrans plein écran. */
 export function App() {
   const [route, setRoute] = useState<Route>(() => {
     // Ancien lien de l'essai 3D : on ouvre « Jouer l'action » en vue 3D.
-    if (location.hash !== '#vue-3d') return { name: 'board' };
+    if (location.hash !== '#vue-3d') return { name: 'home' };
     saveViewMode('behind');
     return { name: 'play' };
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const toHome = () => setRoute({ name: 'home' });
   const toBoard = () => setRoute({ name: 'board' });
 
   return (
     <>
-      {route.name === 'board' && <EditorScreen onOpenMenu={() => setMenuOpen(true)} />}
+      {route.name === 'board' && <EditorScreen onOpenMenu={toHome} />}
+      {route.name === 'home' && (
+        <HomeScreen
+          go={{
+            play: () => setRoute({ name: 'play' }),
+            prematch: () => setRoute({ name: 'prematch' }),
+            board: toBoard,
+            match: () => setRoute({ name: 'simmatch' }),
+            library: () => setRoute({ name: 'library' }),
+            more: () => setMenuOpen(true),
+          }}
+        />
+      )}
       {route.name === 'library' && (
         <LibraryScreen
-          onBack={toBoard}
+          onBack={toHome}
           onOpen={toBoard}
           onQuiz={(scenario) => setRoute({ name: 'quiz', scenario })}
         />
@@ -52,118 +67,58 @@ export function App() {
       {route.name === 'quiz' && (
         <QuizScreen
           initial={route.scenario}
-          onBack={() => setRoute(route.scenario ? { name: 'library' } : { name: 'board' })}
+          onBack={() => setRoute(route.scenario ? { name: 'library' } : { name: 'home' })}
         />
       )}
-      {route.name === 'learn' && <LearnScreen onBack={toBoard} onOpen={toBoard} />}
-      {route.name === 'sim' && <SimScreen onBack={toBoard} />}
-      {route.name === 'simmatch' && <SimMatchScreen onBack={toBoard} />}
-      {route.name === 'play' && <PlayScreen onBack={toBoard} />}
-      {route.name === 'prematch' && <PrematchScreen onBack={toBoard} />}
-      {menuOpen && <MainMenu onClose={() => setMenuOpen(false)} go={(r) => setRoute(r)} />}
+      {route.name === 'learn' && <LearnScreen onBack={toHome} onOpen={toBoard} />}
+      {route.name === 'sim' && <SimScreen onBack={toHome} />}
+      {route.name === 'simmatch' && <SimMatchScreen onBack={toHome} />}
+      {route.name === 'play' && <PlayScreen onBack={toHome} />}
+      {route.name === 'prematch' && <PrematchScreen onBack={toHome} />}
+      {menuOpen && <MoreSheet onClose={() => setMenuOpen(false)} go={(r) => setRoute(r)} />}
       <DiscardGuardHost />
       <ToastHost />
     </>
   );
 }
 
-function MainMenu({ onClose, go }: { onClose(): void; go(r: Route): void }) {
+/** Ce qui sert moins souvent, surtout au coach. */
+function MoreSheet({ onClose, go }: { onClose(): void; go(r: Route): void }) {
   const { doc, load } = useEditor.getState();
-  const [sharing, setSharing] = useState(false);
-  const entry = (icon: IconName, label: string, hint: string, action: () => void, big = false) => (
+  const entry = (icon: IconName, label: string, action: () => void) => (
     <button
-      className={big ? 'main' : undefined}
       onClick={() => {
         onClose();
         action();
       }}
     >
-      <span className="emo">
-        <Icon name={icon} size={big ? 30 : 22} />
-      </span>
-      <span>
-        {label}
-        {hint && <small>{hint}</small>}
-      </span>
+      <Icon name={icon} size={24} />
+      {label}
     </button>
   );
-
-  if (sharing) {
-    return (
-      <Sheet title="Partager ou importer" onClose={onClose}>
-        <div className="menu-list">
-          {entry('share', 'Partager cette stratégie', 'Fichier à envoyer à un autre appareil', () =>
-            exportScenario(doc),
-          )}
-          {entry('import', 'Importer une stratégie', 'Ouvrir un fichier reçu', async () => {
-            const list = await importScenarioFile();
-            list.forEach((s) => repository.save(s));
-            const first = list[0];
-            if (first) confirmDiscard(() => load(first));
-            toast(list.length ? `${list.length} stratégie(s) importée(s)` : 'Aucun fichier valide');
-          })}
-        </div>
-      </Sheet>
-    );
-  }
-
   return (
-    <Sheet title="Ardoise Hockey" onClose={onClose}>
+    <Sheet title="Plus" onClose={onClose}>
       <div className="menu-list">
-        {entry(
-          'new',
-          'Nouvelle ardoise',
-          'Joueurs en place, prêts à bouger',
-          () => confirmDiscard(() => load(createStarterScenario())),
-          true,
+        {entry('new', 'Nouvelle ardoise', () =>
+          confirmDiscard(() => {
+            load(createStarterScenario());
+            go({ name: 'board' });
+          }),
         )}
-        {entry(
-          'trophy',
-          'Jouer l’action',
-          'À toi de choisir, de bout en bout',
-          () => go({ name: 'play' }),
-          true,
-        )}
-        {entry(
-          'star',
-          'Avant le match',
-          'Les consignes, niveaux 0, 1 et 2',
-          () => go({ name: 'prematch' }),
-          true,
-        )}
-        {entry('library', 'Mes stratégies', 'Enregistrées et exemples', () =>
-          go({ name: 'library' }),
-        )}
-      </div>
-      <div className="menu-more">
-        <span className="menu-more-title">Plus</span>
-        <button
-          onClick={() => {
-            onClose();
-            go({ name: 'learn' });
-          }}
-        >
-          <Icon name="tips" size={18} /> Conseils du coach
-        </button>
-        <button onClick={() => setSharing(true)}>
-          <Icon name="share" size={18} /> Partager / importer
-        </button>
-        <button
-          onClick={() => {
-            onClose();
-            go({ name: 'simmatch' });
-          }}
-        >
-          <Icon name="trophy" size={18} /> Simulation de match (essai)
-        </button>
-        <button
-          onClick={() => {
-            onClose();
-            go({ name: 'sim' });
-          }}
-        >
-          <Icon name="sim" size={18} /> Simulation (démo)
-        </button>
+        {entry('tips', 'Conseils du coach', () => go({ name: 'learn' }))}
+        {entry('share', 'Partager mon ardoise', () => exportScenario(doc))}
+        {entry('import', 'Ouvrir un fichier reçu', async () => {
+          const list = await importScenarioFile();
+          list.forEach((s) => repository.save(s));
+          const first = list[0];
+          if (first)
+            confirmDiscard(() => {
+              load(first);
+              go({ name: 'board' });
+            });
+          toast(list.length ? `${list.length} stratégie(s) importée(s)` : 'Aucun fichier valide');
+        })}
+        {entry('sim', 'Match automatique (démo)', () => go({ name: 'sim' }))}
       </div>
     </Sheet>
   );

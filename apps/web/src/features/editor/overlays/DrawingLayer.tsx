@@ -61,11 +61,11 @@ export function MarkersLayer({ markers }: { markers: readonly Marker[] }) {
         <g key={m.id} transform={`translate(${m.pos.x} ${m.pos.y})`}>
           <path
             d="M0 -0.6 L0.5 0.45 L-0.5 0.45 Z"
-            fill="#ff8a1f"
-            stroke="#b35a00"
+            fill="#F07A13"
+            stroke="#A84F00"
             strokeWidth={0.06}
           />
-          <rect x={-0.6} y={0.4} width={1.2} height={0.18} rx={0.05} fill="#b35a00" />
+          <rect x={-0.6} y={0.4} width={1.2} height={0.18} rx={0.05} fill="#A84F00" />
         </g>
       ))}
     </g>

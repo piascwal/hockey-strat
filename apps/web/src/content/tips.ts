@@ -16,7 +16,7 @@ export interface Tip {
 export const TIPS: Tip[] = [
   {
     icon: 'puck',
-    title: 'Notre ami le palet (FFHG)',
+    title: 'Notre ami le palet',
     kid: 'J’ai le palet : je le garde, je le partage ou je le protège. Je ne l’ai pas : je le récupère.',
     coach: [
       'Les 4 verbes des jeux d’opposition de la FFHG (Philosophie d’Actions, p. 12).',
@@ -25,7 +25,7 @@ export const TIPS: Tip[] = [
   },
   {
     icon: 'ally',
-    title: 'Tous les postes (FFHG)',
+    title: 'Tous les postes',
     kid: 'Tout le monde attaque, tout le monde défend. Et chacun peut essayer d’être gardien.',
     coach: [
       'U9 : pas de poste d’attaquant ni de défenseur ; le gardien n’est pas fixe (p. 10).',
@@ -34,7 +34,7 @@ export const TIPS: Tip[] = [
   },
   {
     icon: 'star',
-    title: 'Ce que la FFHG veut développer',
+    title: 'Bien jouer ensemble',
     kid: 'Je respecte tout le monde, je fais attention, j’ose essayer et je joue pour l’équipe.',
     coach: [
       'Fair-play, attention, confiance, initiative dans le jeu, accepter la critique, esprit d’équipe (p. 5).',

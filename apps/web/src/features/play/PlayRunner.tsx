@@ -17,7 +17,8 @@ import { GoalBurst } from '../playback/GoalBurst';
 import { usePlayback } from '../playback/usePlayback';
 import { Icon } from '../../shared/ui/Icon';
 import { ChoiceLayer } from './ChoiceLayer';
-import { GRADE_COLORS, GRADE_LABELS } from './grades';
+import { GRADE_COLORS } from './grades';
+import { GradeStamp } from './GradeStamp';
 import { EXTRAS_BY_TREE, crowdFor } from '../play3d/crowd';
 import { ViewSwitch, useViewMode } from '../play3d/viewMode';
 
@@ -184,8 +185,7 @@ export function PlayRunner({
         {phase === 'choosing' ? (
           <div className="caption prompt with-replay">
             <div>
-              <div className="cap-title">{node.prompt}</div>
-              <div className="cap-hint">Touche ton choix sur la glace</div>
+              <div className="cap-title">{node.prompt?.replace(/-(?=tu\b)/g, '\u2011')}</div>
             </div>
             <button className="replay-btn" onClick={replayMoment} aria-label="Revoir le moment">
               <Icon name="undo" size={20} />
@@ -193,10 +193,8 @@ export function PlayRunner({
             </button>
           </div>
         ) : ledBy && phase !== 'ended' ? (
-          <div className="caption graded" style={{ borderColor: GRADE_COLORS[ledBy.grade] }}>
-            <div className="cap-title" style={{ color: GRADE_COLORS[ledBy.grade] }}>
-              {ledBy.label} · {GRADE_LABELS[ledBy.grade]}
-            </div>
+          <div className="caption graded">
+            <GradeStamp grade={ledBy.grade} />
             <div className="cap-note">{ledBy.explanation}</div>
           </div>
         ) : (
@@ -248,41 +246,43 @@ export function PlayRunner({
         <div className="quiz-panel play-end">
           <div className="stars">
             {[0, 1, 2].map((i) => (
-              <Icon key={i} name="star" size={34} filled={i < stars} />
+              <Icon key={i} name="star" size={44} filled={i < stars} />
             ))}
           </div>
           <div className="quiz-prompt">{ending.title}</div>
           <div className="quiz-feedback">{ending.message}</div>
-          <ol className="play-recap">
+          <div className="play-recap">
             {path.choices.map((c, i) => (
-              <li key={i}>
-                <span className="dot" style={{ background: GRADE_COLORS[c.grade] }} />
-                <b>{c.label}</b> — {c.explanation}
-              </li>
+              // Un mot par choix ; on touche pour savoir pourquoi.
+              <details key={i}>
+                <summary>
+                  <span className="dot" style={{ background: GRADE_COLORS[c.grade] }} />
+                  {c.label}
+                  <Icon name="plus" size={16} strokeWidth={3} />
+                </summary>
+                <p>{c.explanation}</p>
+              </details>
             ))}
-          </ol>
+          </div>
           {next && (
             <button className="play-follow" onClick={next.go}>
-              <span className="play-follow-text">
-                <small>Et maintenant ?</small>
-                {next.title}
-              </span>
+              <span className="play-follow-text">{next.title}</span>
               <span className="play-follow-go">
-                Jouer la suite <Icon name="next" size={18} />
+                La suite <Icon name="next" size={18} />
               </span>
             </button>
           )}
           <div className="play-actions">
             <button className="btn" onClick={review}>
-              <Icon name="play" size={18} /> Revoir l’action
+              <Icon name="play" size={18} /> Revoir
             </button>
             {path.choices.some((c) => c.grade !== 'good') && (
               <button className="btn" onClick={retryLast}>
-                <Icon name="undo" size={18} /> Rejouer ce moment
+                <Icon name="undo" size={18} /> Corriger
               </button>
             )}
             <button className={`btn ${queue ? '' : 'primary'}`} onClick={restart}>
-              <Icon name="turn" size={18} /> Rejouer
+              <Icon name="turn" size={18} /> Recommencer
             </button>
             {queue ? (
               <button className="btn primary play-next" onClick={queue.onNext}>

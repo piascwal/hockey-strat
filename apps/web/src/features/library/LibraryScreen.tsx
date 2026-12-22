@@ -3,6 +3,7 @@ import { cloneScenario, type Scenario } from '@hockey-strat/engine';
 import { EXAMPLES } from '../../content';
 import { Icon } from '../../shared/ui/Icon';
 import { toast } from '../../shared/ui/Toast';
+import { Vignette } from '../board/Vignette';
 import { useEditor } from '../editor/store';
 import { confirmDiscard } from '../editor/guard';
 import { hasQuiz } from '../quiz/quizModel';
@@ -52,12 +53,9 @@ export function LibraryScreen({
       <div className="page">
         <h2>Mes stratégies</h2>
         {mine.length === 0 && (
-          <p className="empty">
-            Rien pour l’instant : dans l’ardoise, touche « Enregistrer » pour garder une stratégie
-            ici.
-          </p>
+          <p className="empty">Encore vide. Dessine sur ton ardoise, puis enregistre.</p>
         )}
-        <div className="cards">
+        <div className="cards scenes">
           {mine.map((s) => (
             <ScenarioCard
               key={s.id}
@@ -95,8 +93,8 @@ export function LibraryScreen({
             />
           ))}
         </div>
-        <h2>Exemples pour les 8-10 ans</h2>
-        <div className="cards">
+        <h2>Exemples</h2>
+        <div className="cards scenes">
           {EXAMPLES.map((s) => (
             <ScenarioCard key={s.id} s={s} onOpen={() => open(s)} onPlay={() => open(s, true)} />
           ))}
@@ -120,23 +118,14 @@ function ScenarioCard({
   extra?: React.ReactNode;
 }) {
   return (
-    <div className="card">
-      <div className="card-title">{s.title}</div>
-      {s.description && <div className="card-desc">{s.description}</div>}
-      <div className="tags">
-        <span className="tag">{s.steps.length} étape(s)</span>
-        {s.tags?.map((t) => (
-          <span className="tag" key={t}>
-            {t}
-          </span>
-        ))}
-      </div>
+    <div className="saved">
+      <button className="scene" onClick={onPlay} aria-label={`Voir « ${s.title} »`}>
+        <Vignette scenario={s} />
+        <span className="tape scene-title">{s.title}</span>
+      </button>
       <div className="card-actions">
-        <button className="btn primary" onClick={onPlay}>
-          <Icon name="play" size={18} /> Voir
-        </button>
         <button className="btn" onClick={onOpen}>
-          <Icon name="pen" size={18} /> Ouvrir
+          <Icon name="pen" size={18} /> Modifier
         </button>
         {onQuiz && (
           <button className="btn" onClick={onQuiz}>

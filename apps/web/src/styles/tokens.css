@@ -1,0 +1,59 @@
+/*
+ * Identité « maillot et ruban ».
+ * L'écran est un maillot : épaules orange à écailles en haut, corps bleu nuit dessous.
+ * Ce qui se lit est posé sur du ruban de crosse, ce qui se lance est un palet.
+ * Bleu nuit, orange, blanc et argent sont ceux des Vipers de Montpellier.
+ * Une seule couleur change : --tape, le ruban choisi par l'enfant.
+ */
+@font-face {
+  font-family: 'Ruban';
+  src: url('../assets/fonts/ruban.woff2') format('woff2');
+  font-display: swap;
+}
+
+:root {
+  /* Matières */
+  --ice: #101c47;
+  --ice-dark: #0a1230;
+  --silver: #b2b3b6;
+  --tape-white: #fbfaf4;
+  --tape-shade: #e6e3d6;
+  --rubber: #0b1027;
+  --rubber-soft: #535a73;
+  --club: #ff4014;
+  /* Le ruban de l'enfant (réglé par features/me). */
+  --tape: #ff4014;
+
+  /* Jeu */
+  --home: #101c47;
+  --away: #c8102e;
+  --ok: #12924f;
+  --risky: #f5b300;
+  --ko: #c8102e;
+
+  /* Écriture : « Ruban » pour ce qui se crie, Lexend pour ce qui se lit. */
+  --font-title: 'Ruban', 'Lexend Variable', system-ui, sans-serif;
+  --font-body: 'Lexend Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --tap: 44px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  /* Trame du tissu, visible de près. */
+  --weave:
+    repeating-linear-gradient(0deg, rgb(26 27 32 / 0.045) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(26 27 32 / 0.035) 0 1px, transparent 1px 3px);
+  --scales: url('../assets/scales.svg');
+  /* Bouts de ruban déchirés à la main. */
+  --torn-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 60' preserveAspectRatio='none'%3E%3Cpath d='M10 0H3L5 5 1 9 4 15 2 21 6 26 2 32 4 37 0 43 4 49 2 54 5 60H10z'/%3E%3C/svg%3E");
+  --torn-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 60' preserveAspectRatio='none'%3E%3Cpath d='M0 0H6L9 6 5 11 8 17 6 24 10 29 6 35 8 41 4 47 9 52 6 60H0z'/%3E%3C/svg%3E");
+  --torn-t: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='10' viewBox='0 0 120 10'%3E%3Cpath d='M0 10V4L9 6 17 2 28 5 39 1 47 5 60 3 70 7 81 2 92 5 101 1 110 5 120 4V10z'/%3E%3C/svg%3E");
+  --torn-ends:
+    var(--torn-l) left / 10px 100% no-repeat, var(--torn-r) right / 10px 100% no-repeat,
+    linear-gradient(#000 0 0) center / calc(100% - 19px) 100% no-repeat;
+  --torn-top:
+    var(--torn-t) top left / 120px 10px repeat-x,
+    linear-gradient(#000 0 0) 0 9px / 100% 100% no-repeat;
+}

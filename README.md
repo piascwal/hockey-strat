@@ -49,8 +49,8 @@ engagement, échappée, contre-attaque, 2 contre 1, course au palet dans le coin
 défense, devant ma cage, seul contre deux, récupérer tout de suite, repli défensif, coincé contre la bande,
 les 4 verbes du palet (FFHG), les règles du tiers de glace (FFHG), 2 contre 2 sur tiers de glace.
 
-Le menu met en avant les trois usages principaux : **l’ardoise**, **Jouer l’action** et **Avant le match**
-(le reste — conseils, partage/import, simulation — est regroupé dans « Plus »).
+L’accueil met en avant **Jouer**, **Avant le match**, **Mon ardoise** et **Match**
+(le reste — conseils, partage/import, démo — est regroupé dans « Plus »).
 
 Côté code, c’est un **arbre de jeu** (`packages/engine/src/model/playTree.ts`) : chaque nœud est une suite
 d’étapes et ses choix mènent à d’autres nœuds ; un chemin redevient un scénario normal. Les tests vérifient
@@ -84,6 +84,20 @@ L’ardoise en cours est conservée sur l’appareil (même après fermeture), m
 stratégies » sans toucher le bouton Enregistrer** (un nom est demandé la première fois). Ouvrir une autre
 stratégie ou une nouvelle ardoise avec des modifications non enregistrées affiche un avertissement.
 Les exemples intégrés ne sont jamais modifiés : les enregistrer crée une copie.
+
+## Identité visuelle
+
+L'écran est un **maillot** : épaules orange à écailles en haut, corps bleu nuit dessous. Ce qui se lit est écrit sur
+des bandes de **ruban de crosse**, ce qui se lance est un **palet**.
+
+- Couleurs (`apps/web/src/styles/tokens.css`) : bleu nuit `#101C47`, orange `#FF4014`, blanc, argent `#B2B3B6`
+  (celles des Vipers de Montpellier) ; adversaires en carmin `#C8102E`. Le logo du club n'est pas utilisé.
+- « Mon ruban » (`features/me`) : prénom, numéro et couleur du ruban de l'enfant, gardés sur l'appareil. La couleur
+  est la variable CSS `--tape`.
+- Titres : police « Ruban », dessinée pour l'application (`tools/build-font.py`). Écailles : `tools/build-scales.py`.
+  Textes : Lexend.
+- On montre avant d'écrire : les listes affichent la position de départ (`Vignette`), une phrase au plus par écran,
+  les explications s'ouvrent au toucher.
 
 ## Démarrer
 

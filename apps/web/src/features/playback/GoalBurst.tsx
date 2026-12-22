@@ -5,8 +5,8 @@ export function GoalBurst({ events, time }: { events: readonly TimelineEvent[]; 
   const goal = events.find((e) => e.type === 'goal' && time >= e.t && time < e.t + 1.8);
   if (!goal) return null;
   return (
-    <div className="goal-burst" key={goal.t}>
-      {goal.team === 'home' ? 'BUT !' : 'But adverse…'}
+    <div className={`goal-burst ${goal.team === 'home' ? '' : 'against'}`} key={goal.t}>
+      <span className="tape">{goal.team === 'home' ? 'BUT !' : 'But adverse'}</span>
     </div>
   );
 }
