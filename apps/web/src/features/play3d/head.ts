@@ -71,14 +71,14 @@ function facePoint(a: number, t: number, out: THREE.Vector3, joy = 0) {
 /** Repère d'un œil : une petite boule posée dans l'orbite. */
 function eye(side: number) {
   const a = rad(21.5 * side);
-  const c = onHead(rad(23 * side), rad(89), [0.12, 0.152, 0.118]);
+  const c = onHead(rad(23 * side), rad(89), [0.123, 0.152, 0.12]);
   /** elev : hauteur, turn : vers la tempe (degrés). */
   return (elev: number, turn: number, k: number, out: THREE.Vector3) => {
     const e = rad(elev);
     const w = rad(turn);
-    const x = Math.cos(e) * Math.cos(w) * 0.026 * k;
-    const y = Math.sin(e) * 0.0345 * k;
-    const z = Math.cos(e) * Math.sin(w) * 0.029 * k * side;
+    const x = Math.cos(e) * Math.cos(w) * 0.0235 * k;
+    const y = Math.sin(e) * 0.029 * k;
+    const z = Math.cos(e) * Math.sin(w) * 0.0265 * k * side;
     return out.set(
       c.x + x * Math.cos(a) - z * Math.sin(a),
       c.y + y,
