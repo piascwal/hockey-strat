@@ -1,27 +1,30 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type {
-  Frame,
-  GoalSpec,
-  Marking,
-  PlayerFrame,
-  RosterEntry,
-  SurfaceSpec,
-  Vec2,
-} from '@hockey-strat/engine';
+import type { Frame, PlayerFrame, RosterEntry, SurfaceSpec, Vec2 } from '@hockey-strat/engine';
 import { STICK, type Marker } from '@hockey-strat/engine';
 import { FOCUS_COLOR } from '../board/colors';
-import { PlayerMesh, ReachZone3D } from './player';
-import { RiggedPlayer, type Player3D, type RigTemplate } from './rig';
+import { buildBoards, buildGoal, buildHall, buildIce, buildStands } from './arena';
+import { Crowd } from './fans';
+import { LOOK, type MyLook } from './look';
+import { ReachZone3D } from './player';
+import { Skater, type Player3D } from './skater';
 import type { ExtraFrame } from './crowd';
 
 /**
  * Rendu 3D (three.js) d'une image du moteur, caméra derrière le joueur coaché.
  * Repère : x du moteur → X, y du moteur → Z, la hauteur est Y.
- * Hockeyeurs articulés (rig.ts) habillés de matières réalistes (gear.ts), éclairage de salle.
+ * Les hockeyeurs sont dans skater.ts (tissus : cloth.ts), la salle dans arena.ts, le public dans
+ * fans.ts et les couleurs communes dans look.ts.
  */
 
 const at = (p: Vec2, h = 0) => new THREE.Vector3(p.x, h, p.y);
+
+/** Le palet est-il au fond de la cage ? */
+const inNet = (g: { x: number; y: number; half: number; depth: number }, p?: Vec2) =>
+  !!p &&
+  Math.abs(p.y - g.y) < g.half &&
+  (p.x - g.x) * Math.sign(g.depth) > 0.05 &&
+  Math.abs(p.x - g.x) < Math.abs(g.depth) + 0.2;
 
 /** Demi-côté (m) de la zone où les ombres sont calculées, autour du joueur suivi. */
 const SHADOW_HALF = 14;
@@ -39,10 +42,14 @@ export interface CameraOptions {
   side?: number;
 }
 
-export const CAMERA_BEHIND: CameraOptions = { back: 5, height: 3.2, ahead: 5, hfov: 84 };
+export const CAMERA_BEHIND: CameraOptions = { back: 4.1, height: 2.9, ahead: 3.6, hfov: 84 };
 /** Au moment du choix : un peu plus haut et plus loin pour voir toutes les options. */
-export const CAMERA_CHOOSE: CameraOptions = { back: 6.5, height: 4.4, ahead: 5, hfov: 90 };
-export const CAMERA_EYES: CameraOptions = { back: 0.9, height: 1.8, ahead: 4.5, hfov: 100 };
+export const CAMERA_CHOOSE: CameraOptions = { back: 5.6, height: 4.1, ahead: 4, hfov: 90 };
+export const CAMERA_EYES: CameraOptions = { back: 0.5, height: 2, ahead: 3.2, hfov: 100 };
+
+/** Limites du zoom à deux doigts. */
+export const ZOOM_MIN = 0.6;
+export const ZOOM_MAX = 3;
 
 export interface SceneInput {
   frame: Frame;
@@ -60,6 +67,8 @@ export interface SceneInput {
   markers?: readonly Marker[];
   /** Regard tourné par l'enfant (radians, + = vers la droite du joueur). */
   yaw: number;
+  /** Zoom de la caméra (1 = normal, 2 = deux fois plus près). */
+  zoom?: number;
 }
 
 export class Rink3D {
@@ -78,7 +87,14 @@ export class Rink3D {
   private angle = 0;
   private lastTime = 0;
   private hfov = CAMERA_BEHIND.hfov;
-  private iceTexture: THREE.CanvasTexture;
+  private crowd: Crowd;
+  private goals: {
+    x: number;
+    y: number;
+    half: number;
+    depth: number;
+    lamp: THREE.MeshBasicMaterial;
+  }[] = [];
   private envMap: THREE.Texture;
   private sun: THREE.DirectionalLight;
 
@@ -86,8 +102,8 @@ export class Rink3D {
     canvas: HTMLCanvasElement,
     private surface: SurfaceSpec,
     roster: readonly RosterEntry[],
-    /** Corps articulé chargé (sinon joueurs simples). */
-    private rig: RigTemplate | null = null,
+    /** Numéro et couleur de ruban de l'enfant. */
+    private my: MyLook = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -98,8 +114,8 @@ export class Rink3D {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.scene.background = new THREE.Color('#1c2b44');
-    this.scene.fog = new THREE.Fog('#1c2b44', 50, 120);
+    this.scene.background = new THREE.Color(LOOK.night);
+    this.scene.fog = new THREE.Fog(LOOK.night, 60, 150);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
@@ -124,14 +140,28 @@ export class Rink3D {
     fill.position.set(-surface.length / 2, 12, surface.width);
     this.scene.add(fill);
 
-    this.iceTexture = buildIceTexture(surface);
-    this.scene.add(buildIce(surface, this.iceTexture));
-    this.scene.add(buildBoards(surface));
-    this.scene.add(buildStands(surface));
-    for (const g of surface.goals) this.scene.add(buildGoal(g));
+    this.scene.add(
+      buildIce(surface),
+      buildBoards(surface),
+      buildStands(surface),
+      buildHall(surface),
+    );
+    this.crowd = new Crowd(surface);
+    this.scene.add(this.crowd.group);
+    for (const g of surface.goals) {
+      const { group, lamp } = buildGoal(g);
+      this.scene.add(group);
+      this.goals.push({ ...g.center, half: g.mouthWidth / 2, depth: g.depth, lamp });
+    }
 
     for (const r of roster) {
-      const m = this.makePlayer(r.team, r.label, r.role === 'goalie');
+      const m = new Skater(
+        r.team,
+        r.label,
+        r.role === 'goalie',
+        r.id,
+        r.focus ? this.my : undefined,
+      );
       this.players.set(r.id, m);
       this.scene.add(m.group);
       const zone = new ReachZone3D(r.team, r.reach, STICK.dekeMargin);
@@ -168,12 +198,14 @@ export class Rink3D {
 
   render(input: SceneInput, now: number) {
     const dt = this.lastTime ? Math.min(0.1, (now - this.lastTime) / 1000) : 0;
+    this.easeLoad(dt);
     this.lastTime = now;
     const { frame } = input;
 
     for (const [id, m] of this.players) {
       const pf = frame.players[id];
       m.group.visible = !!pf;
+      m.watch(dt, frame.puck);
       if (pf) m.update(pf);
     }
     // Zones de crosse (Ardoise) : comme en vue de dessus, adversaires du camp « home ».
@@ -190,7 +222,7 @@ export class Rink3D {
     for (const e of input.extras) {
       let m = this.players.get(e.id);
       if (!m) {
-        m = this.makePlayer(e.team, e.label, !!e.goalie);
+        m = new Skater(e.team, e.label, !!e.goalie, e.id);
         this.players.set(e.id, m);
         this.scene.add(m.group);
       }
@@ -203,6 +235,11 @@ export class Rink3D {
       this.puck.position.copy(at(frame.puck.pos, 0.02 + air));
     } else this.puck.visible = false;
 
+    const scored = this.goals.find((g) => inNet(g, frame.puck?.pos));
+    for (const g of this.goals)
+      g.lamp.color.set(g === scored && now % 500 < 300 ? '#ff4a35' : '#7a1712');
+    this.crowd.update(dt, !!scored);
+
     this.syncCones(input.markers ?? []);
     this.updateHints(input.hints, frame);
     this.updateCamera(input, dt);
@@ -212,6 +249,19 @@ export class Rink3D {
     this.sun.position.set(c.x - 4, 20, c.y + 6);
     this.sun.target.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private frames = 0;
+  private spent = 0;
+  /** Téléphone à la peine (moins de 36 images par seconde) : image un peu moins fine, plus fluide. */
+  private easeLoad(dt: number) {
+    if (dt <= 0 || dt >= 0.1) return;
+    this.spent += dt;
+    if (++this.frames < 70) return;
+    const ratio = this.renderer.getPixelRatio();
+    if (this.spent / this.frames > 1 / 36 && ratio > 1)
+      this.renderer.setPixelRatio(Math.max(1, ratio * 0.8));
+    this.frames = this.spent = 0;
   }
 
   private focusId?: string;
@@ -263,12 +313,15 @@ export class Rink3D {
     const a = this.angle + this.yaw;
     dx = Math.cos(a);
     dy = Math.sin(a);
-    const c = input.camera;
+    const c = this.zoomed(input.camera, input.zoom ?? 1);
     // Un peu au-dessus de l'épaule droite : le joueur ne cache pas le palet.
     const side = c.side ?? (c.back > 1 ? 0.8 : 0);
     const rx = -dy * side;
     const ry = dx * side;
     const pos = new THREE.Vector3(base.x - dx * c.back + rx, c.height, base.y - dy * c.back + ry);
+    // La caméra reste au-dessus de la glace : jamais assise au milieu du public.
+    pos.x = THREE.MathUtils.clamp(pos.x, 0.4, this.surface.length - 0.4);
+    pos.z = THREE.MathUtils.clamp(pos.z, 0.4, this.surface.width - 0.4);
     const look = new THREE.Vector3(
       base.x + dx * c.ahead + rx,
       c.lookHeight ?? 0,
@@ -287,6 +340,31 @@ export class Rink3D {
     this.camera.lookAt(this.camLook);
     // Vue « dans ses yeux » : on ne voit plus que ses bras et sa crosse.
     for (const [id, m] of this.players) m.setRole(id === input.focusId, c.back < 1);
+  }
+
+  /**
+   * Zoom à deux doigts. Derrière le joueur, la caméra avance vraiment vers lui et descend à sa
+   * hauteur : on peut l'admirer de près. Dans ses yeux, c'est le champ qui se resserre.
+   */
+  private zoomed(c: CameraOptions, zoom: number): CameraOptions {
+    const lens = c.back < 1 ? zoom : 1;
+    if (this.camera.zoom !== lens) {
+      this.camera.zoom = lens;
+      this.camera.updateProjectionMatrix();
+    }
+    if (c.back < 1 || zoom === 1) return c;
+    if (zoom < 1) return { ...c, back: c.back / zoom, height: c.height / Math.pow(zoom, 1.6) };
+    const k = THREE.MathUtils.clamp((zoom - 1) / (ZOOM_MAX - 1), 0, 1);
+    const near = 1 - Math.pow(1 - k, 1.6);
+    const mix = (a: number, b: number) => a + (b - a) * near;
+    return {
+      ...c,
+      back: mix(c.back, 1.7),
+      height: mix(c.height, 1.35),
+      ahead: mix(c.ahead, 0),
+      lookHeight: mix(c.lookHeight ?? 0, 0.85),
+      side: mix(c.side ?? 0.8, 0),
+    };
   }
 
   private updateHints(hints: readonly Vec2[], frame: Frame) {
@@ -342,12 +420,6 @@ export class Rink3D {
     return { x: behind ? -n.x : n.x, y: behind ? -n.y : n.y, behind };
   }
 
-  private makePlayer(team: RosterEntry['team'], label: string, goalie: boolean): Player3D {
-    return this.rig
-      ? new RiggedPlayer(this.rig, team, label, goalie)
-      : new PlayerMesh(team, label, goalie);
-  }
-
   /** Plots : créés, déplacés ou retirés pour suivre la stratégie. */
   private syncCones(markers: readonly Marker[]) {
     const seen = new Set<string>();
@@ -374,10 +446,13 @@ export class Rink3D {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => m.dispose());
+        for (const m of mats) {
+          (m as THREE.MeshStandardMaterial).map?.dispose();
+          (m as THREE.MeshStandardMaterial).bumpMap?.dispose();
+          m.dispose();
+        }
       }
     });
-    this.iceTexture.dispose();
     this.envMap.dispose();
     this.renderer.dispose();
   }
@@ -464,253 +539,5 @@ function ribbon(pts: readonly Vec2[], width: number, height: number): THREE.Buff
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
-  return g;
-}
-
-/* ---------------------------------------------------------------- patinoire */
-
-const PX_PER_M = 28;
-
-function roundedRect(g: CanvasRenderingContext2D, w: number, h: number, r: number) {
-  g.beginPath();
-  g.moveTo(r, 0);
-  g.lineTo(w - r, 0);
-  g.arcTo(w, 0, w, r, r);
-  g.lineTo(w, h - r);
-  g.arcTo(w, h, w - r, h, r);
-  g.lineTo(r, h);
-  g.arcTo(0, h, 0, h - r, r);
-  g.lineTo(0, r);
-  g.arcTo(0, 0, r, 0, r);
-  g.closePath();
-}
-
-function buildIceTexture(s: SurfaceSpec): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = Math.round(s.length * PX_PER_M);
-  c.height = Math.round(s.width * PX_PER_M);
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#2a3646';
-  g.fillRect(0, 0, c.width, c.height);
-  g.save();
-  g.scale(PX_PER_M, PX_PER_M);
-  roundedRect(g, s.length, s.width, s.cornerRadius);
-  g.fillStyle = s.iceColor;
-  g.fill();
-  g.clip();
-  // Légères traces de patins pour donner de la matière à la glace.
-  g.globalAlpha = 0.05;
-  g.strokeStyle = '#7d99b8';
-  g.lineWidth = 0.04;
-  for (let i = 0; i < 160; i++) {
-    const x = (Math.sin(i * 12.9898) * 0.5 + 0.5) * s.length;
-    const y = (Math.sin(i * 78.233) * 0.5 + 0.5) * s.width;
-    const a = Math.sin(i * 3.1) * 0.6;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo(x + 3, y + a * 2, x + 6, y + a);
-    g.stroke();
-  }
-  g.globalAlpha = 1;
-  for (const m of s.markings) drawMarking(g, m);
-  g.restore();
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
-function drawMarking(g: CanvasRenderingContext2D, m: Marking) {
-  g.setLineDash([]);
-  switch (m.kind) {
-    case 'line':
-      g.strokeStyle = m.color;
-      g.lineWidth = m.width;
-      if (m.dashed) g.setLineDash([0.5, 0.4]);
-      g.beginPath();
-      g.moveTo(m.from.x, m.from.y);
-      g.lineTo(m.to.x, m.to.y);
-      g.stroke();
-      break;
-    case 'circle':
-      g.beginPath();
-      g.arc(m.center.x, m.center.y, m.r, 0, Math.PI * 2);
-      if (m.fill) {
-        g.fillStyle = m.fill;
-        g.fill();
-      }
-      g.strokeStyle = m.color;
-      g.lineWidth = m.width;
-      g.stroke();
-      break;
-    case 'arc':
-      g.beginPath();
-      g.moveTo(m.center.x, m.center.y);
-      g.arc(m.center.x, m.center.y, m.r, m.start, m.end);
-      g.closePath();
-      if (m.fill) {
-        g.fillStyle = m.fill;
-        g.fill();
-      }
-      g.strokeStyle = m.color;
-      g.lineWidth = m.width;
-      g.stroke();
-      break;
-    case 'dot':
-      g.beginPath();
-      g.arc(m.center.x, m.center.y, m.r, 0, Math.PI * 2);
-      g.fillStyle = m.color;
-      g.fill();
-      break;
-  }
-}
-
-function buildIce(s: SurfaceSpec, tex: THREE.Texture): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(s.length, s.width);
-  // Glace lisse : elle reflète les lumières de la salle et reçoit l'ombre des joueurs.
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshPhysicalMaterial({
-      map: tex,
-      roughness: 0.32,
-      metalness: 0,
-      clearcoat: 1,
-      clearcoatRoughness: 0.06,
-    }),
-  );
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(s.length / 2, 0, s.width / 2);
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-/** Contour arrondi de la patinoire, agrandi de `grow` mètres (plan (x, -y) avant rotation). */
-function rinkShape(s: SurfaceSpec, grow: number): THREE.Shape {
-  const r = Math.max(0.01, s.cornerRadius + grow);
-  const x0 = -grow;
-  const x1 = s.length + grow;
-  // Après la rotation (-90° autour de X), la coordonnée v de la forme devient z = -v.
-  const y0 = -(s.width + grow);
-  const y1 = grow;
-  const sh = new THREE.Shape();
-  sh.moveTo(x0 + r, y0);
-  sh.lineTo(x1 - r, y0);
-  sh.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0, false);
-  sh.lineTo(x1, y1 - r);
-  sh.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2, false);
-  sh.lineTo(x0 + r, y1);
-  sh.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI, false);
-  sh.lineTo(x0, y0 + r);
-  sh.absarc(x0 + r, y0 + r, r, Math.PI, (3 * Math.PI) / 2, false);
-  return sh;
-}
-
-function ringMesh(
-  s: SurfaceSpec,
-  inner: number,
-  outer: number,
-  height: number,
-  y: number,
-  mat: THREE.Material,
-): THREE.Mesh {
-  const outerShape = rinkShape(s, outer);
-  const hole = rinkShape(s, inner);
-  const path = new THREE.Path(hole.getPoints(12));
-  outerShape.holes.push(path);
-  const geo = new THREE.ExtrudeGeometry(outerShape, {
-    depth: height,
-    bevelEnabled: false,
-    curveSegments: 16,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = y;
-  return mesh;
-}
-
-function buildBoards(s: SurfaceSpec): THREE.Group {
-  const g = new THREE.Group();
-  g.add(ringMesh(s, 0, 0.18, 1.0, 0, new THREE.MeshLambertMaterial({ color: '#f4f6f9' })));
-  g.add(ringMesh(s, 0, 0.18, 0.2, 0, new THREE.MeshLambertMaterial({ color: '#f2c230' })));
-  g.add(ringMesh(s, -0.02, 0.24, 0.08, 1.0, new THREE.MeshLambertMaterial({ color: '#2a62c9' })));
-  g.add(
-    ringMesh(
-      s,
-      0.06,
-      0.1,
-      1.4,
-      1.08,
-      new THREE.MeshLambertMaterial({ color: '#cfe6ff', transparent: true, opacity: 0.18 }),
-    ),
-  );
-  return g;
-}
-
-function buildStands(s: SurfaceSpec): THREE.Group {
-  const g = new THREE.Group();
-  const crowd = crowdTexture();
-  const mat = new THREE.MeshLambertMaterial({ map: crowd });
-  for (let i = 0; i < 7; i++) {
-    g.add(ringMesh(s, 2 + i * 1.6, 3.6 + i * 1.6, 1, 0.4 + i * 1.1, mat));
-  }
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(400, 400),
-    new THREE.MeshLambertMaterial({ color: '#1a2638' }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(s.length / 2, -0.02, s.width / 2);
-  g.add(floor);
-  return g;
-}
-
-/** Gradins : des petites taches de couleur, de loin on dirait des spectateurs. */
-function crowdTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#2b3b55';
-  g.fillRect(0, 0, c.width, c.height);
-  const colors = ['#d63a3a', '#1e6fd9', '#f4f6f9', '#ffc531', '#3d4f6b', '#8fa3bf'];
-  for (let i = 0; i < 700; i++) {
-    g.fillStyle = colors[i % colors.length]!;
-    const x = (Math.sin(i * 91.7) * 0.5 + 0.5) * c.width;
-    const y = (Math.sin(i * 37.3) * 0.5 + 0.5) * c.height;
-    g.fillRect(x, y, 3, 4);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(0.25, 1);
-  return tex;
-}
-
-function buildGoal(goal: GoalSpec): THREE.Group {
-  const g = new THREE.Group();
-  const red = new THREE.MeshLambertMaterial({ color: '#d4343c' });
-  const H = 1.22;
-  const half = goal.mouthWidth / 2;
-  const post = new THREE.CylinderGeometry(0.04, 0.04, H, 8);
-  for (const side of [-1, 1]) {
-    const p = new THREE.Mesh(post, red);
-    p.position.set(goal.center.x, H / 2, goal.center.y + side * half);
-    g.add(p);
-  }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, goal.mouthWidth, 8), red);
-  bar.rotation.x = Math.PI / 2;
-  bar.position.set(goal.center.x, H, goal.center.y);
-  g.add(bar);
-  const net = new THREE.Mesh(
-    new THREE.BoxGeometry(Math.abs(goal.depth), H, goal.mouthWidth),
-    new THREE.MeshLambertMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.35,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  net.position.set(goal.center.x + goal.depth / 2, H / 2, goal.center.y);
-  g.add(net);
   return g;
 }

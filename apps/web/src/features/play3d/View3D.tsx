@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Frame, Marker, PlayChoice, Vec2, compileScenario } from '@hockey-strat/engine';
 import { Icon, resolveIcon } from '../../shared/ui/Icon';
+import { readProfile } from '../me/profile';
+import { wrapLabel } from '../play/ChoiceLayer';
 import { FOCUS_COLOR, TEAM_COLORS } from '../board/colors';
-import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D } from './scene';
-import { loadRig } from './rig';
+import { CAMERA_BEHIND, CAMERA_CHOOSE, CAMERA_EYES, Rink3D, ZOOM_MAX, ZOOM_MIN } from './scene';
 import type { ExtraFrame } from './crowd';
 import type { View3DMode } from './viewMode';
 import './play3d.css';
@@ -13,6 +14,7 @@ import './play3d.css';
  * « Jouer l'action », lecture de l'Ardoise. Caméra derrière le joueur suivi, ou dans ses yeux.
  * - le joueur suivi : le joueur coaché (« Moi ») s'il existe, sinon le porteur du palet ;
  * - glisser le doigt (ou la souris) pour regarder autour, toucher bref = pause / lecture ;
+ * - pincer à deux doigts (ou molette) pour zoomer / dézoomer ;
  * - au moment d'un choix, des bulles dans la direction de chaque option ;
  * - mini-carte vue de dessus (la toucher repasse en vue de dessus).
  * Chargé à la demande : three.js n'alourdit pas le reste de l'app.
@@ -56,9 +58,21 @@ export default function View3D({
   markers = NO_MARKERS,
 }: View3DProps) {
   const [yaw, setYaw] = useState(0);
+  /** Zoom à deux doigts (la caméra le lit à chaque image, sans redessiner React). */
+  const zoom = useRef(1);
+  const [zoomed, setZoomed] = useState(false);
+  const setZoom = (z: number) => {
+    zoom.current = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+    setZoomed(Math.abs(zoom.current - 1) > 0.08);
+  };
+  const recentre = () => {
+    setYaw(0);
+    zoom.current = 1;
+    setZoomed(false);
+  };
   const choiceKey = choices.map((c) => c.id).join('|');
   // Nouveau moment de choix (ou choix fait) : on regarde de nouveau devant.
-  useEffect(() => setYaw(0), [choiceKey, resetKey]);
+  useEffect(recentre, [choiceKey, resetKey]);
 
   // Joueur suivi : « Moi » s'il existe, sinon le dernier porteur du palet.
   const lastCarrier = useRef<string | undefined>(undefined);
@@ -111,12 +125,14 @@ export default function View3D({
         reach={reach}
         markers={markers}
         onYaw={setYaw}
+        zoom={zoom}
+        onZoom={setZoom}
         onChoose={(c) => onChoose?.(c)}
         onTap={() => onTap?.()}
       />
-      {Math.abs(yaw) > 0.2 && (
-        <button className="p3d-front" onClick={() => setYaw(0)}>
-          <Icon name="arrow-up" size={16} /> Regarder devant
+      {(zoomed || Math.abs(yaw) > 0.2) && (
+        <button className="p3d-front" onClick={recentre}>
+          <Icon name="arrow-up" size={16} /> Recentrer
         </button>
       )}
       <MiniMap
@@ -149,6 +165,8 @@ interface StageProps {
   reach: 'opponents' | 'all' | 'none';
   markers: readonly Marker[];
   onYaw(y: number): void;
+  zoom: { current: number };
+  onZoom(z: number): void;
   onChoose(c: PlayChoice): void;
   onTap(): void;
 }
@@ -167,19 +185,17 @@ function Stage(props: StageProps) {
   propsRef.current = props;
   /** Glisser pour tourner la caméra ; un toucher bref = pause / lecture. */
   const drag = useRef<{ x: number; yaw: number; moved: boolean } | null>(null);
+  /** Pincer à deux doigts (ou molette) pour zoomer / dézoomer. */
+  const { zoom, onZoom: setZoom } = props;
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d0: number; z0: number } | null>(null);
 
   // Création de la scène et boucle de rendu (la caméra glisse en continu).
   useEffect(() => {
     const canvas = canvasRef.current!;
     const host = hostRef.current!;
-    let stop = () => {};
-    let cancelled = false;
-    // Le corps articulé se charge une fois (≈ 180 Ko) ; sans lui, joueurs simples.
-    void loadRig().then((rig) => {
-      if (!cancelled) stop = start(rig);
-    });
-    const start = (rig: Awaited<ReturnType<typeof loadRig>>) => {
-      const rink = new Rink3D(canvas, props.surface, props.roster, rig);
+    const start = () => {
+      const rink = new Rink3D(canvas, props.surface, props.roster, readProfile());
       rinkRef.current = rink;
       const ro = new ResizeObserver(() => {
         const r = host.getBoundingClientRect();
@@ -198,6 +214,7 @@ function Stage(props: StageProps) {
             lookTo: p.lookTo,
             camera: p.eyes ? CAMERA_EYES : p.choices.length ? CAMERA_CHOOSE : CAMERA_BEHIND,
             hints,
+            zoom: zoom.current,
             yaw: p.yaw,
             focusId: p.focusId,
             reach: p.reach,
@@ -217,6 +234,15 @@ function Stage(props: StageProps) {
         rinkRef.current = null;
       };
     };
+    // La police des maillots doit être prête avant de dessiner les numéros.
+    let stop = () => {};
+    let cancelled = false;
+    const font = document.fonts?.load('40px Ruban') ?? Promise.resolve();
+    void font
+      .catch(() => null)
+      .then(() => {
+        if (!cancelled) stop = start();
+      });
     return () => {
       cancelled = true;
       stop();
@@ -227,11 +253,29 @@ function Stage(props: StageProps) {
 
   useEffect(() => rinkRef.current?.snap(), [props.resetKey]);
 
+  const spread = () => {
+    const [a, b] = [...pointers.current.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
   const onDown = (e: React.PointerEvent) => {
     (e.target as Element).setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, yaw: props.yaw, moved: false };
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // Deuxième doigt : on pince (ni rotation ni pause).
+      drag.current = null;
+      pinch.current = { d0: Math.max(1, spread()), z0: zoom.current };
+    } else if (pointers.current.size === 1) {
+      drag.current = { x: e.clientX, yaw: props.yaw, moved: false };
+    }
   };
   const onMove = (e: React.PointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pz = pinch.current;
+    if (pz && pointers.current.size >= 2) {
+      setZoom((pz.z0 * spread()) / pz.d0);
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x;
@@ -243,10 +287,22 @@ function Stage(props: StageProps) {
     const y = d.yaw - (dx / w) * Math.PI;
     props.onYaw(Math.max(-LOOK_MAX, Math.min(LOOK_MAX, y)));
   };
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pinch.current) {
+      // Fin du pincement : le doigt restant ne déclenche ni rotation ni pause.
+      if (pointers.current.size < 2) pinch.current = null;
+      drag.current = null;
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (d && !d.moved) props.onTap();
+  };
+  const onCancel = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    drag.current = null;
   };
 
   return (
@@ -256,9 +312,8 @@ function Stage(props: StageProps) {
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
+        onPointerCancel={onCancel}
+        onWheel={(e) => setZoom(zoom.current * Math.exp(-e.deltaY * 0.0015))}
       />
       {props.roster
         .filter((r) => r.role !== 'goalie')
@@ -287,7 +342,11 @@ function Stage(props: StageProps) {
           <span className="p3d-bubble-icon">
             <Icon name={resolveIcon(c.icon) ?? 'arrow-up'} size={22} />
           </span>
-          <span className="p3d-bubble-label">{c.label}</span>
+          <span className="p3d-bubble-label">
+            {wrapLabel(c.label).map((row) => (
+              <span key={row}>{row}</span>
+            ))}
+          </span>
         </button>
       ))}
     </div>
@@ -313,48 +372,60 @@ function placeBubbles(
     const off = !s;
     return { x: s?.x ?? 0, y: s?.y ?? 0, off };
   });
-  // Écarte les bulles trop proches à l'écran (et du joueur, qu'on doit continuer à voir).
-  const self = rink.project(me, 0.9, size.w, size.h);
-  for (let pass = 0; pass < 8; pass++) {
-    if (self)
-      for (const a of pts) {
-        const dx = a.x - self.x;
-        const dy = a.y - self.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 80) {
-          const ux = d ? dx / d : 0;
-          const uy = d ? dy / d : -1;
-          a.x = self.x + ux * 80;
-          a.y = self.y + uy * 80;
+  // Écarte les bulles (icône et étiquette comprises) entre elles et du joueur, dans l'écran.
+  const self = rink.project(me, 0.8, size.w, size.h);
+  const box = els.map((el) => ({
+    w: (el?.offsetWidth ?? 90) + 8,
+    h: (el?.offsetHeight ?? 80) + 8,
+  }));
+  const shown = pts.map((_, i) => i).filter((i) => !pts[i]!.off);
+  const clampIn = (i: number) => {
+    const pt = pts[i]!;
+    const b = box[i]!;
+    pt.x = Math.max(b.w / 2, Math.min(size.w - b.w / 2, pt.x));
+    pt.y = Math.max(96 + b.h / 2, Math.min(size.h - 112 - b.h / 2, pt.y));
+  };
+  for (let pass = 0; pass < 40; pass++) {
+    let moved = false;
+    for (const i of shown) {
+      const a = pts[i]!;
+      const b = box[i]!;
+      if (self) {
+        const ox = b.w / 2 + 34 - Math.abs(a.x - self.x);
+        const oy = b.h / 2 + 58 - Math.abs(a.y - self.y);
+        if (ox > 0 && oy > 0) {
+          moved = true;
+          if (ox < oy) a.x += a.x < self.x ? -ox : ox;
+          else a.y += a.y <= self.y ? -oy : oy;
         }
       }
-    for (let i = 0; i < pts.length; i++)
-      for (let j = i + 1; j < pts.length; j++) {
-        const a = pts[i]!;
-        const b = pts[j]!;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const d = Math.hypot(dx, dy);
-        const min = 96;
-        if (d < min) {
-          const ux = d ? dx / d : 1;
-          const uy = d ? dy / d : 0;
-          const push = (min - d) / 2;
-          a.x -= ux * push;
-          a.y -= uy * push;
-          b.x += ux * push;
-          b.y += uy * push;
+      for (const j of shown) {
+        if (j <= i) continue;
+        const o = pts[j]!;
+        const q = box[j]!;
+        const ox = (b.w + q.w) / 2 - Math.abs(a.x - o.x);
+        const oy = (b.h + q.h) / 2 - Math.abs(a.y - o.y);
+        if (ox <= 0 || oy <= 0) continue;
+        moved = true;
+        if (ox < oy) {
+          const s = a.x <= o.x ? -1 : 1;
+          a.x += (s * ox) / 2;
+          o.x -= (s * ox) / 2;
+        } else {
+          const s = a.y <= o.y ? -1 : 1;
+          a.y += (s * oy) / 2;
+          o.y -= (s * oy) / 2;
         }
       }
+    }
+    for (const i of shown) clampIn(i);
+    if (!moved) break;
   }
   pts.forEach((pt, i) => {
     const el = els[i];
     if (!el) return;
     el.style.visibility = pt.off ? 'hidden' : 'visible';
-    const half = el.offsetWidth / 2 + 4;
-    const x = Math.max(half, Math.min(size.w - half, pt.x));
-    const y = Math.max(120, Math.min(size.h - 130, pt.y));
-    el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    el.style.transform = `translate(${pt.x}px, ${pt.y}px) translate(-50%, -50%)`;
   });
 }
 

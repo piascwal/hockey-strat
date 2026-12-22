@@ -1,10 +1,10 @@
 import { ICE_RINK, type Frame, type PlayerFrame, type RosterEntry } from '@hockey-strat/engine';
 import { Rink3D } from '../features/play3d/scene';
-import { loadRig } from '../features/play3d/rig';
 
 /**
  * Vitrine de développement : trois hockeyeurs vus de près, caméra qui tourne autour du joueur.
- * Glisser pour tourner ; ?yaw=1.2&still=1 pour une image fixe (captures).
+ * Glisser pour tourner ; ?yaw=1.2&still=1 pour une image fixe (captures), &move, &shot ou &goal
+ * pour voir la foulée, l'arrêt du gardien ou la joie du public.
  */
 
 const q = new URLSearchParams(location.search);
@@ -38,7 +38,9 @@ function pf(id: string, x: number, y: number, facing: number, mv: boolean): Play
 }
 
 function frame(): Frame {
-  const me = pf('me', 44, 15, 0, moving);
+  // En mouvement, il va et vient de 5 m : la foulée dépend de la distance parcourue.
+  const t = performance.now() / 1000;
+  const me = pf('me', moving ? 41 + ((t * 4.5) % 5) : 44, 15, 0, moving);
   return {
     t: 0,
     players: {
@@ -46,7 +48,11 @@ function frame(): Frame {
       d1: pf('d1', 47.5, 13.2, Math.PI - 0.3, false),
       g: pf('g', 54.6, 15, Math.PI, false),
     },
-    puck: { pos: me.stick.blade, carrierId: 'me', state: 'carried' },
+    puck: q.has('shot')
+      ? { pos: { x: 52, y: 14.6 }, carrierId: null, state: 'shot' }
+      : q.has('goal')
+        ? { pos: { x: 56.6, y: 15.3 }, carrierId: null, state: 'still' }
+        : { pos: me.stick.blade, carrierId: 'me', state: 'carried' },
     threats: [],
     warnings: [],
     stepIndex: 0,
@@ -70,9 +76,8 @@ addEventListener('pointermove', (e) => {
 });
 addEventListener('pointerup', () => (drag = null));
 
-void loadRig().then((rig) => {
-  (window as unknown as { rig: unknown }).rig = rig;
-  const rink = new Rink3D(canvas, ICE_RINK, roster, rig);
+{
+  const rink = new Rink3D(canvas, ICE_RINK, roster, { number: '9', tape: '#ff4014' });
   const resize = () => rink.resize(innerWidth, innerHeight);
   addEventListener('resize', resize);
   resize();
@@ -102,8 +107,9 @@ void loadRig().then((rig) => {
       rink.camera.lookAt(at[0]!, at[1]!, at[2]!);
       rink.renderer.render(rink.scene, rink.camera);
     }
+    (window as unknown as { info: unknown }).info = rink.renderer.info.render;
     (window as unknown as { ready: boolean }).ready = true;
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-});
+}
