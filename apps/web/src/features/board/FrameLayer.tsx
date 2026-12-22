@@ -86,7 +86,7 @@ const ReachZone = memo(function ReachZone({
       <circle
         r={entry.reach + STICK.dekeMargin}
         fill="none"
-        stroke={warning ? '#F07A13' : c.fill}
+        stroke={warning ? '#F07A13' : c.line}
         strokeOpacity={warning ? 0.95 : 0.4}
         strokeWidth={warning ? 0.14 : 0.07}
         strokeDasharray="0.35 0.35"
@@ -95,7 +95,7 @@ const ReachZone = memo(function ReachZone({
       <circle
         r={entry.reach}
         fill={threat ? 'rgba(200,16,46,0.42)' : c.light}
-        stroke={c.fill}
+        stroke={threat ? '#C8102E' : c.line}
         strokeOpacity={threat ? 1 : 0.75}
         strokeWidth={threat ? 0.18 : 0.1}
       />
@@ -192,14 +192,19 @@ export const PlayerToken = memo(function PlayerToken({
             strokeWidth={0.16}
           />
         ) : (
-          <circle r={r} fill={c.fill} stroke="#fff" strokeWidth={0.12} />
+          <circle
+            r={r}
+            fill={c.fill}
+            stroke={c.edge}
+            strokeWidth={entry.team === 'away' ? 0.2 : 0.12}
+          />
         )}
         <text
           transform={portrait ? 'rotate(90)' : undefined}
           textAnchor="middle"
           dominantBaseline="central"
           fontSize={(label.length >= 3 ? 0.62 : 0.98) * tokenScale}
-          fill="#fff"
+          fill={c.ink}
           style={{ fontFamily: 'var(--font-title)' }}
         >
           {label}

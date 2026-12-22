@@ -5,7 +5,7 @@ import { KIT, canvasTex, dice, drawViper } from './look';
 /**
  * Les tissus des tenues, dessinés ici sans aucune image à télécharger. Chez nous : bleu nuit,
  * empiècement d'épaules et bas en écailles de serpent orange, bandes orange-blanc-orange.
- * En face : rouge carmin à larges bandes blanches. Le tissu a la fine maille ajourée d'un maillot.
+ * En face : blanc à larges bandes noires. Le tissu a la fine maille ajourée d'un maillot.
  */
 
 type G = CanvasRenderingContext2D;
@@ -123,7 +123,15 @@ outgoingLight += (diffuseColor.rgb * 0.5 + vec3(0.05, 0.06, 0.09)) * rimF;
 }
 
 /** Numéro du dos, à l'ancienne : chiffres blancs épais, coins coupés, cernés de couleur. */
-function drawNumber(g: G, text: string, x: number, y: number, size: number, edge: string) {
+function drawNumber(
+  g: G,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  fill: string,
+  edge: string,
+) {
   g.save();
   g.translate(x, y);
   g.font = `900 ${size}px Ruban, "Arial Black", Impact, system-ui, sans-serif`;
@@ -135,7 +143,7 @@ function drawNumber(g: G, text: string, x: number, y: number, size: number, edge
   g.strokeStyle = edge;
   g.lineWidth = size * 0.13;
   g.strokeText(text, 0, 0, max);
-  g.fillStyle = '#ffffff';
+  g.fillStyle = fill;
   g.fillText(text, 0, 0, max);
   g.restore();
 }
@@ -176,7 +184,15 @@ function jersey(team: TeamSide, text: string, name: string) {
       stripe(g, w, h, 0.9, 0.925, k.dark);
     }
     stripe(g, w, h, 0, 0.055, k.collar);
-    drawNumber(g, text, w * 0.75, h * (name ? 0.63 : 0.59), h * (name ? 0.4 : 0.48), k.edge);
+    drawNumber(
+      g,
+      text,
+      w * 0.75,
+      h * (name ? 0.63 : 0.59),
+      h * (name ? 0.4 : 0.48),
+      k.number,
+      k.edge,
+    );
     if (name) {
       // Le prénom au-dessus du numéro, comme les grands.
       g.font = `900 ${h * 0.115}px Ruban, "Arial Black", system-ui, sans-serif`;
@@ -202,7 +218,7 @@ function jersey(team: TeamSide, text: string, name: string) {
       g.translate(w * 0.25, h * 0.55);
       drawViper(g, h * 0.17, k.second, k.dark, '#ffffff');
       g.restore();
-    } else drawNumber(g, text, w * 0.25, h * 0.5, h * 0.26, k.edge);
+    } else drawNumber(g, text, w * 0.25, h * 0.5, h * 0.26, k.number, k.edge);
   });
 }
 
@@ -243,7 +259,7 @@ function trousers(team: TeamSide) {
     for (const u of [0.25, 0.75]) {
       g.fillStyle = team === 'home' ? k.second : k.dark;
       g.fillRect(w * u - 27, 0, 54, h);
-      g.fillStyle = k.trim;
+      g.fillStyle = team === 'home' ? k.trim : k.main;
       g.fillRect(w * u - 9, 0, 18, h);
     }
   });

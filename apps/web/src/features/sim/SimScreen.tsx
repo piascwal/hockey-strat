@@ -30,7 +30,7 @@ export function SimScreen({ onBack }: { onBack(): void }) {
         </button>
         <div className="title">
           <span className="sim-us">Bleus {home}</span>
-          <span className="sim-them">{away} Rouges</span>
+          <span className="sim-them">{away} Blancs</span>
         </div>
         <button className="icon-btn" onClick={() => setSeed(Math.floor(Math.random() * 10_000))}>
           Nouveau match

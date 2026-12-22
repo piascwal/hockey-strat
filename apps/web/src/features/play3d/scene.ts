@@ -160,7 +160,7 @@ export class Rink3D {
         r.label,
         r.role === 'goalie',
         r.id,
-        r.focus ? this.my : undefined,
+        r.focus ? { ...this.my, hero: true } : undefined,
       );
       this.players.set(r.id, m);
       this.scene.add(m.group);

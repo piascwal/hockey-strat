@@ -1,8 +1,38 @@
 import type { TeamSide } from '@hockey-strat/engine';
 
-export const TEAM_COLORS: Record<TeamSide, { fill: string; dark: string; light: string }> = {
-  home: { fill: '#101C47', dark: '#050A1F', light: 'rgba(16,28,71,0.16)' },
-  away: { fill: '#C8102E', dark: '#7D0A1D', light: 'rgba(200,16,46,0.18)' },
+export interface TeamColors {
+  fill: string;
+  dark: string;
+  light: string;
+  /** Texte écrit sur `fill`. */
+  ink: string;
+  /** Contour des pions et pastilles. */
+  edge: string;
+  /** Tracés et cercles posés sur la glace. */
+  line: string;
+}
+
+/**
+ * Bleu nuit contre blanc et noir : les équipes se distinguent par la clarté, pas par la teinte,
+ * donc aussi quand on voit mal les couleurs (un rouge se confondait avec notre orange).
+ */
+export const TEAM_COLORS: Record<TeamSide, TeamColors> = {
+  home: {
+    fill: '#101C47',
+    dark: '#050A1F',
+    light: 'rgba(16,28,71,0.16)',
+    ink: '#FFFFFF',
+    edge: '#FFFFFF',
+    line: '#101C47',
+  },
+  away: {
+    fill: '#FFFFFF',
+    dark: '#1A1B20',
+    light: 'rgba(26,27,32,0.12)',
+    ink: '#1A1B20',
+    edge: '#1A1B20',
+    line: '#6B7080',
+  },
 };
 
 /** Repère « Moi » de la 3D ; en 2D, il prend la couleur du ruban de l'enfant (--tape). */

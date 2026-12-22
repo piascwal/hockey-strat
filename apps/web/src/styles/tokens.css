@@ -26,7 +26,8 @@
 
   /* Jeu */
   --home: #101c47;
-  --away: #c8102e;
+  --away: #ffffff;
+  --away-ink: #1a1b20;
   --ok: #12924f;
   --risky: #f5b300;
   --ko: #c8102e;

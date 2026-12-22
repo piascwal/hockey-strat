@@ -5,7 +5,7 @@ export const oneOnOne = scenario({
   id: 'ex-one-on-one',
   title: '1 contre 1 : feinte avant la crosse',
   description:
-    'Tu attaques un défenseur qui recule. Regarde le cercle rouge (sa portée de crosse) et le cercle pointillé : c’est là que la feinte doit commencer.',
+    'Tu attaques un défenseur qui recule. Regarde son cercle plein (sa portée de crosse) et le cercle pointillé : c’est là que la feinte doit commencer.',
   tags: ['attaque', '1 contre 1', 'feinte', 'portée de crosse'],
   surface: 'ice',
   players: [me(P(33, 15)), opp('d1', '4', P(47, 15)), goalie('g-away', 'away', P(54.8, 15))],

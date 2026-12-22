@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import type { GoalSpec, Marking, SurfaceSpec } from '@hockey-strat/engine';
-import { KIT, LOOK, canvasTex, dice, drawViper, paint, placed, tubeAlong, weld } from './look';
+import { LOOK, canvasTex, dice, drawViper, paint, placed, tubeAlong, weld } from './look';
 
 /**
  * La patinoire : une petite salle du Sud, pas un stade. Charpente en bois comme la coque
  * d'un bateau retourné, grandes baies sur le pic Saint-Loup,
  * les pins parasols et l'étang, gradins en bancs, guirlandes de fanions,
- * bandes décorées à la main. Tout suit le contour de la surface, quelle que soit sa taille.
+ * bandes blanches toutes simples. Tout suit le contour de la surface, quelle que soit sa taille.
  */
 
 /* ---------------------------------------------------------------- contour */
@@ -208,95 +208,6 @@ function drawMarking(g: CanvasRenderingContext2D, m: Marking) {
 
 /* ---------------------------------------------------------------- bandes */
 
-/** Dessins d'enfants peints sur les bandes, sur 16 m puis répétés. */
-function boardTexture() {
-  const t = canvasTex(2048, 128, (g, w, h) => {
-    g.fillStyle = LOOK.tape;
-    g.fillRect(0, 0, w, h);
-    const u = h / 100;
-    const icons: ((x: number) => void)[] = [
-      // Pin parasol
-      (x) => {
-        g.strokeStyle = LOOK.woodDark;
-        g.lineWidth = 6 * u;
-        g.beginPath();
-        g.moveTo(x, 74 * u);
-        g.quadraticCurveTo(x + 5 * u, 55 * u, x, 36 * u);
-        g.stroke();
-        g.fillStyle = '#3f7d5c';
-        for (const [o, y, rx] of [
-          [-14, 36, 18],
-          [15, 34, 19],
-          [0, 26, 22],
-        ] as const) {
-          g.beginPath();
-          g.ellipse(x + o * u, y * u, rx * u, 11 * u, 0, 0, 7);
-          g.fill();
-        }
-      },
-      // Crosses croisées et palet
-      (x) => {
-        g.lineCap = g.lineJoin = 'round';
-        for (const k of [-1, 1]) {
-          g.strokeStyle = k > 0 ? LOOK.navySoft : LOOK.orange;
-          g.lineWidth = 7 * u;
-          g.beginPath();
-          g.moveTo(x - k * 26 * u, 18 * u);
-          g.lineTo(x + k * 16 * u, 66 * u);
-          g.lineTo(x + k * 32 * u, 67 * u);
-          g.stroke();
-        }
-        g.fillStyle = LOOK.rubber;
-        g.beginPath();
-        g.ellipse(x, 72 * u, 11 * u, 5 * u, 0, 0, 7);
-        g.fill();
-      },
-      // Chocolat chaud
-      (x) => {
-        g.fillStyle = KIT.away.main;
-        g.beginPath();
-        g.roundRect(x - 20 * u, 36 * u, 36 * u, 36 * u, 7 * u);
-        g.fill();
-        g.strokeStyle = KIT.away.main;
-        g.lineWidth = 6 * u;
-        g.beginPath();
-        g.arc(x + 18 * u, 53 * u, 10 * u, -1.4, 1.4);
-        g.stroke();
-        g.strokeStyle = LOOK.silver;
-        g.lineWidth = 4 * u;
-        for (const o of [-12, -1, 9]) {
-          g.beginPath();
-          g.moveTo(x + o * u, 30 * u);
-          g.bezierCurveTo(x + (o + 7) * u, 24 * u, x + (o - 6) * u, 20 * u, x + o * u, 13 * u);
-          g.stroke();
-        }
-      },
-      // La vipère du club
-      (x) => {
-        g.save();
-        g.translate(x, 42 * u);
-        drawViper(g, 32 * u, LOOK.navySoft, LOOK.orange);
-        g.restore();
-      },
-      // Moufle
-      (x) => {
-        g.fillStyle = LOOK.navySoft;
-        g.beginPath();
-        g.roundRect(x - 15 * u, 16 * u, 30 * u, 44 * u, 14 * u);
-        g.fill();
-        g.beginPath();
-        g.ellipse(x + 20 * u, 42 * u, 7 * u, 13 * u, 0.6, 0, 7);
-        g.fill();
-        g.fillStyle = LOOK.orange;
-        g.fillRect(x - 17 * u, 58 * u, 34 * u, 12 * u);
-      },
-    ];
-    for (let i = 0; i < 10; i++) icons[i % icons.length]!((i + 0.5) * (w / 10));
-  });
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-}
-
 export function buildBoards(s: SurfaceSpec): THREE.Group {
   const g = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true) => {
@@ -306,16 +217,11 @@ export function buildBoards(s: SurfaceSpec): THREE.Group {
     return m;
   };
   add(
-    loft(
-      s,
-      [
-        [0, 0.2],
-        [0, 1.02],
-      ],
-      1 / 16,
-      true,
-    ),
-    std({ map: boardTexture(), roughness: 0.4 }),
+    loft(s, [
+      [0, 0.2],
+      [0, 1.02],
+    ]),
+    std({ color: LOOK.tape, roughness: 0.4 }),
   );
   add(
     loft(s, [
@@ -380,7 +286,8 @@ export function buildBoards(s: SurfaceSpec): THREE.Group {
 export const ROWS = 6;
 export const ROW_DEPTH = 0.95;
 export const FIRST_ROW = 1.9;
-export const rowHeight = (i: number) => 0.55 + i * 0.52;
+/** Le premier rang est surélevé : un mur uni sépare le jeu du public. */
+export const rowHeight = (i: number) => 2 + i * 0.52;
 
 export function buildStands(s: SurfaceSpec): THREE.Group {
   const g = new THREE.Group();
@@ -426,6 +333,8 @@ export function buildStands(s: SurfaceSpec): THREE.Group {
 const WALL = FIRST_ROW + ROWS * ROW_DEPTH + 0.6;
 const WALL_LOW = rowHeight(ROWS - 1) - 0.4;
 const WALL_TOP = WALL_LOW + 4.2;
+/** Voûte haute : la caméra peut monter à 14 m au-dessus de la glace sans rien toucher. */
+const RISE = 11.5;
 
 /** Murs en lames de bois, percés de baies : dehors, le Sud au soleil couchant. */
 function wallTexture() {
@@ -549,7 +458,7 @@ function vault(s: SurfaceSpec, p: RingPoint, k: number, out = new THREE.Vector3(
   const z0 = p.z + p.nz * WALL;
   const cx = Math.max(half, Math.min(s.length - half, x0));
   const rise = Math.sin((k * Math.PI) / 2);
-  return out.set(x0 + (cx - x0) * k, WALL_TOP + rise * 5.4, z0 + (half - z0) * k);
+  return out.set(x0 + (cx - x0) * k, WALL_TOP + rise * RISE, z0 + (half - z0) * k);
 }
 
 export function buildHall(s: SurfaceSpec): THREE.Group {
@@ -616,11 +525,11 @@ export function buildHall(s: SurfaceSpec): THREE.Group {
     ribs.push(paint(tubeAlong(pts, 0.17, 14, 6), i % 2 ? '#c98f4f' : LOOK.wood));
     const q = vault(s, p, 0.42);
     bulbs.push(
-      paint(placed(new THREE.SphereGeometry(0.34, 12, 8), [q.x, q.y - 1.5, q.z]), '#fff3cf'),
+      paint(placed(new THREE.SphereGeometry(0.34, 12, 8), [q.x, q.y - 0.9, q.z]), '#fff3cf'),
     );
     bulbs.push(
       paint(
-        placed(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 4), [q.x, q.y - 0.7, q.z]),
+        placed(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4), [q.x, q.y - 0.4, q.z]),
         LOOK.rubber,
       ),
     );
@@ -631,7 +540,7 @@ export function buildHall(s: SurfaceSpec): THREE.Group {
   }
   // Poutre faîtière : tous les arcs s'y rejoignent.
   const half = s.width / 2;
-  const top = WALL_TOP + 5.25;
+  const top = WALL_TOP + RISE - 0.15;
   const ridge = [half - 0.3, s.length / 2, s.length - half + 0.3];
   ribs.push(
     paint(
@@ -727,7 +636,7 @@ export function buildGoal(goal: GoalSpec): { group: THREE.Group; lamp: THREE.Mes
   };
   const back = [v(0.05, 0, half), v(d, 0, half * 0.92), v(d, 0, -half * 0.92), v(0.05, 0, -half)];
   const frame = weld([
-    tube([v(0, 0, -half), v(0, H, -half), v(0, H, half), v(0, 0, half)], 0.042, KIT.away.main),
+    tube([v(0, 0, -half), v(0, H, -half), v(0, H, half), v(0, 0, half)], 0.042, LOOK.goalRed),
     tube(
       back.map((p) => p.setY(0.05)),
       0.035,

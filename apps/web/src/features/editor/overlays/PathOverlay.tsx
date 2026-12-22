@@ -42,7 +42,7 @@ export const PathOverlay = memo(function PathOverlay({
         const player = byId.get(id);
         if (!player) return null;
         const start = step.start.positions[id]!;
-        const color = TEAM_COLORS[player.team].dark;
+        const color = TEAM_COLORS[player.team].line;
         const points = m.path.points;
         const withPuck = carriers.has(id);
         const selected = selection?.kind === 'player' && selection.id === id;

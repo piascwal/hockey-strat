@@ -37,7 +37,7 @@ export const soloRush = scenario({
     },
     {
       title: 'Esquive vers l’extérieur… AVANT sa crosse !',
-      note: 'Tu changes de direction avant d’entrer dans le cercle rouge (sa portée de crosse) : grand dribble vers la bande.',
+      note: 'Tu changes de direction avant d’entrer dans son cercle (sa portée de crosse) : grand dribble vers la bande.',
       moves: {
         me: { path: [P(17.5, 22.6), P(20.5, 25.4), P(24, 26)], style: 'wide' },
         d1: { path: [P(20, 21)], delay: 0.4 },
