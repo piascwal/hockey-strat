@@ -9,7 +9,8 @@ import { LOOK, type MyLook } from './look';
 import { ChoiceMarks } from './choiceMarks';
 import { bestAngle, fitFromAbove, type ChoiceAim, type FitInput, type Insets } from './choiceView';
 import { ReachZone3D } from './player';
-import { Skater, type Player3D } from './skater';
+import { Skater, type Feeling, type Player3D } from './skater';
+import { Snow } from './snow';
 import type { ExtraFrame } from './crowd';
 
 /**
@@ -123,6 +124,9 @@ export class Rink3D {
   private zones = new Map<string, { zone: ReachZone3D; team: RosterEntry['team'] }>();
   private puck: THREE.Group;
   private marks: ChoiceMarks;
+  private snow = new Snow();
+  private sides = new Map<string, RosterEntry['team']>();
+  private goalies: string[] = [];
   private size = { w: 1, h: 1 };
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -205,8 +209,11 @@ export class Rink3D {
         r.role === 'goalie',
         r.id,
         r.focus ? { ...this.my, hero: true } : undefined,
+        this.snow,
       );
       this.players.set(r.id, m);
+      this.sides.set(r.id, r.team);
+      if (r.role === 'goalie') this.goalies.push(r.id);
       this.scene.add(m.group);
       const zone = new ReachZone3D(r.team, r.reach, STICK.dekeMargin);
       zone.group.visible = false;
@@ -214,7 +221,7 @@ export class Rink3D {
       this.scene.add(zone.group);
     }
     this.puck = buildPuck();
-    this.scene.add(this.puck);
+    this.scene.add(this.puck, this.snow.points);
 
     this.marks = new ChoiceMarks(this.my.tape ?? FOCUS_COLOR);
     this.scene.add(this.marks.group);
@@ -246,11 +253,15 @@ export class Rink3D {
     this.easeLoad(dt);
     this.lastTime = now;
     const { frame } = input;
+    const scored = this.goals.find((g) => inNet(g, frame.puck?.pos));
+    const winners = scored && this.scorers(frame, scored);
+    const mood = (team?: RosterEntry['team']): Feeling =>
+      !winners || !team ? null : team === winners ? 'joy' : 'sorry';
 
     for (const [id, m] of this.players) {
       const pf = frame.players[id];
       m.group.visible = !!pf;
-      m.watch(dt, frame.puck);
+      m.watch(dt, frame.puck, mood(this.sides.get(id)));
       if (pf) m.update(pf);
     }
     // Zones de crosse (Ardoise) : comme en vue de dessus, adversaires du camp « home ».
@@ -267,8 +278,9 @@ export class Rink3D {
     for (const e of input.extras) {
       let m = this.players.get(e.id);
       if (!m) {
-        m = new Skater(e.team, e.label, !!e.goalie, e.id);
+        m = new Skater(e.team, e.label, !!e.goalie, e.id, undefined, this.snow);
         this.players.set(e.id, m);
+        this.sides.set(e.id, e.team);
         this.scene.add(m.group);
       }
       m.updateSimple(e.pos, e.facing, e.moving);
@@ -280,10 +292,10 @@ export class Rink3D {
       this.puck.position.copy(at(frame.puck.pos, 0.02 + air));
     } else this.puck.visible = false;
 
-    const scored = this.goals.find((g) => inNet(g, frame.puck?.pos));
     for (const g of this.goals)
       g.lamp.color.set(g === scored && now % 500 < 300 ? '#ff4a35' : '#7a1712');
     this.crowd.update(dt, !!scored);
+    this.snow.update(dt);
 
     this.syncCones(input.markers ?? []);
     this.marks.update(
@@ -293,12 +305,40 @@ export class Rink3D {
       now,
     );
     this.updateCamera(input, dt);
+    this.refine();
     // Ombres nettes là où l'on regarde : la zone d'ombre suit le joueur suivi.
     const c = this.focusFrame(frame)?.pos ?? frame.puck?.pos ?? { x: 30, y: 15 };
     this.sun.target.position.set(c.x, 0, c.y);
     this.sun.position.set(c.x - 4, 20, c.y + 6);
     this.sun.target.updateMatrixWorld();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Visages détaillés pour les joueurs proches de la caméra, légers pour les autres. */
+  refine() {
+    for (const m of this.players.values())
+      if (m.group.visible)
+        m.detail(m.group.position.distanceTo(this.camera.position) / this.camera.zoom);
+  }
+
+  /** Qui vient de marquer : l'équipe qui ne garde pas cette cage. */
+  private scorers(frame: Frame, goal: Vec2): RosterEntry['team'] {
+    const near = this.goalies
+      .filter((id) => frame.players[id])
+      .map((id) => ({
+        id,
+        d: Math.hypot(frame.players[id]!.pos.x - goal.x, frame.players[id]!.pos.y - goal.y),
+      }))
+      .sort((a, b) => a.d - b.d)[0];
+    const keeper = near && near.d < 12 ? this.sides.get(near.id) : undefined;
+    // Sans gardien : chez nous, on attaque toujours vers la droite.
+    return keeper
+      ? keeper === 'home'
+        ? 'away'
+        : 'home'
+      : goal.x > this.surface.length / 2
+        ? 'home'
+        : 'away';
   }
 
   private frames = 0;
@@ -632,7 +672,7 @@ export class Rink3D {
 
   dispose() {
     this.scene.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
+      if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
         o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) {
