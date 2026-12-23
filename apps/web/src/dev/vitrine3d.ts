@@ -1,4 +1,11 @@
-import { ICE_RINK, type Frame, type PlayerFrame, type RosterEntry } from '@hockey-strat/engine';
+import {
+  ICE_RINK,
+  ICE_THIRD,
+  ROLLER_RINK,
+  type Frame,
+  type PlayerFrame,
+  type RosterEntry,
+} from '@hockey-strat/engine';
 import { Rink3D } from '../features/play3d/scene';
 
 /**
@@ -14,6 +21,9 @@ let moving = q.has('move');
 let near = q.has('near');
 const dist = Number(q.get('d') ?? 2.2);
 const lh = Number(q.get('lh') ?? 1.0);
+
+/** &surface=third ou roller : les petites surfaces. */
+const surface = { third: ICE_THIRD, roller: ROLLER_RINK }[q.get('surface') ?? ''] ?? ICE_RINK;
 
 const roster: RosterEntry[] = [
   { id: 'me', team: 'home', role: 'skater', label: '9', focus: true, reach: 1.6 },
@@ -102,7 +112,7 @@ addEventListener('pointermove', (e) => {
 addEventListener('pointerup', () => (drag = null));
 
 {
-  const rink = new Rink3D(canvas, ICE_RINK, roster, { number: '9', tape: '#ff4014' });
+  const rink = new Rink3D(canvas, surface, roster, { number: '9', tape: '#ff4014' });
   const resize = () => rink.resize(innerWidth, innerHeight);
   addEventListener('resize', resize);
   resize();
@@ -131,7 +141,7 @@ addEventListener('pointerup', () => (drag = null));
       rink.camera.position.set(cam[0]!, cam[1]!, cam[2]!);
       rink.camera.lookAt(at[0]!, at[1]!, at[2]!);
       rink.refine();
-      rink.renderer.render(rink.scene, rink.camera);
+      rink.draw();
     }
     (window as unknown as { info: unknown }).info = rink.renderer.info.render;
     (window as unknown as { ready: boolean }).ready = true;
@@ -139,9 +149,13 @@ addEventListener('pointerup', () => (drag = null));
   };
   if (stop === null) requestAnimationFrame(loop);
   else {
+    await rink.ready;
+    await new Promise((r) => setTimeout(r, 900));
     // Les images intermédiaires bougent sans être dessinées.
     rink.scene.visible = false;
+    rink.draw = () => {};
     for (let ms = 33; ms < stop; ms += 33) loop(ms);
+    delete (rink as Partial<Rink3D>).draw;
     rink.scene.visible = true;
     loop(stop);
   }

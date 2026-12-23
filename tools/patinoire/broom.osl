@@ -1,0 +1,28 @@
+/* Balayage du contour de la patinoire : chaque colonne regarde droit vers les gradins. */
+#define Lx 60.0
+#define Wz 30.0
+#define CR 8.5
+void ring(float g, float d0, output float x, output float z, output float nx, output float nz){
+  float L=Lx-2*CR, W=Wz-2*CR, q=M_PI_2*CR, r=max(0.01,CR+g);
+  float T=2*(L+W)+4*q; float d=mod(d0,T);
+  float len[4]={L,W,L,W}; float ox[4]={CR,CR+L,CR+L,CR}; float oz[4]={CR,CR,CR+W,CR+W};
+  float a[4]={-M_PI_2,0,M_PI_2,M_PI}; float dx[4]={1,0,-1,0}; float dz[4]={0,1,0,-1};
+  for(int i=0;i<4;i++){
+    if(d<=len[i]){nx=cos(a[i]);nz=sin(a[i]);x=ox[i]+dx[i]*d+nx*r;z=oz[i]+dz[i]*d+nz*r;return;}
+    d-=len[i];
+    if(d<=q){float t=a[i]+d/CR;nx=cos(t);nz=sin(t);x=ox[i]+dx[i]*len[i]+nx*r;z=oz[i]+dz[i]*len[i]+nz*r;return;}
+    d-=q;
+  }
+}
+shader camera(float u0=0.0,float u1=1.0,output point position=0.0,output vector direction=0.0,output color throughput=1.0){
+  point p=camera_shader_raster_position();
+  float d=mix(u0,u1,p[0])*165.40707511;
+  float G[6]={1.45,1.45,2.1,6.85,7.0,8.5}; float H[6]={0.0,1.75,2.35,5.1,6.0,8.9};
+  float tot=0; for(int i=0;i<5;i++) tot+=hypot(G[i+1]-G[i],H[i+1]-H[i]);
+  float s=clamp(p[1],0.0,0.99999)*tot; float g=G[5],h=H[5];
+  for(int i=0;i<5;i++){float l=hypot(G[i+1]-G[i],H[i+1]-H[i]); if(s<=l){g=mix(G[i],G[i+1],s/l);h=mix(H[i],H[i+1],s/l);break;} s-=l;}
+  float x,z,nx,nz; ring(g,d,x,z,nx,nz);
+  float ex,ez,e1,e2; ring(-8.49,d,ex,ez,e1,e2);
+  position=point(ex,-ez,-2.4);
+  direction=normalize(vector(x-ex,-(z-ez),-(h-2.4)));
+}

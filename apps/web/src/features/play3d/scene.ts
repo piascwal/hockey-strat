@@ -3,11 +3,11 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { Frame, PlayerFrame, RosterEntry, SurfaceSpec, Vec2 } from '@hockey-strat/engine';
 import { STICK, type Marker } from '@hockey-strat/engine';
 import { FOCUS_COLOR } from '../board/colors';
-import { buildBoards, buildGoal, buildHall, buildIce, buildStands } from './arena';
-import { Crowd } from './fans';
+import { Hall, buildBoards, buildGoal, buildIce } from './arena';
 import { LOOK, type MyLook } from './look';
 import { ChoiceMarks } from './choiceMarks';
 import { bestAngle, fitFromAbove, type ChoiceAim, type FitInput, type Insets } from './choiceView';
+import { modelReady } from './model';
 import { ReachZone3D } from './player';
 import { Skater, type Feeling, type Player3D } from './skater';
 import { Snow } from './snow';
@@ -16,8 +16,8 @@ import type { ExtraFrame } from './crowd';
 /**
  * Rendu 3D (three.js) d'une image du moteur, caméra derrière le joueur coaché.
  * Repère : x du moteur → X, y du moteur → Z, la hauteur est Y.
- * Les hockeyeurs sont dans skater.ts (tissus : cloth.ts), la salle dans arena.ts, le public dans
- * fans.ts et les couleurs communes dans look.ts.
+ * Les hockeyeurs sont dans skater.ts (leur modèle : model.ts), la salle dans arena.ts, la glace
+ * et ses reflets dans ice.ts, les couleurs communes dans look.ts.
  */
 
 const at = (p: Vec2, h = 0) => new THREE.Vector3(p.x, h, p.y);
@@ -135,7 +135,9 @@ export class Rink3D {
   private angle = 0;
   private lastTime = 0;
   private hfov = CAMERA_BEHIND.hfov;
-  private crowd: Crowd;
+  private hall: Hall;
+  private ice: ReturnType<typeof buildIce>;
+  private gone = false;
   private goals: {
     x: number;
     y: number;
@@ -170,8 +172,8 @@ export class Rink3D {
     this.scene.environment = this.envMap;
     this.scene.environmentIntensity = 0.75;
 
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#5a6b82', 1.1));
-    this.sun = new THREE.DirectionalLight('#fff8ee', 2.2);
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#cfdcea', 0.35));
+    this.sun = new THREE.DirectionalLight('#fff4e6', 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -184,18 +186,14 @@ export class Rink3D {
     this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
     // Lumière de face douce : pas de visages dans le noir sous la visière.
-    const fill = new THREE.DirectionalLight('#dfe8ff', 0.6);
+    const fill = new THREE.DirectionalLight('#dfe8ff', 0.35);
     fill.position.set(-surface.length / 2, 12, surface.width);
     this.scene.add(fill);
 
-    this.scene.add(
-      buildIce(surface),
-      buildBoards(surface),
-      buildStands(surface),
-      buildHall(surface),
-    );
-    this.crowd = new Crowd(surface);
-    this.scene.add(this.crowd.group);
+    this.hall = new Hall(surface);
+    this.ice = buildIce(surface);
+    void this.hall.ready.then(() => this.reflectHall());
+    this.scene.add(this.ice, buildBoards(surface), this.hall.group);
     for (const g of surface.goals) {
       const { group, lamp } = buildGoal(g);
       this.scene.add(group);
@@ -225,6 +223,21 @@ export class Rink3D {
 
     this.marks = new ChoiceMarks(this.my.tape ?? FOCUS_COLOR);
     this.scene.add(this.marks.group);
+  }
+
+  /** Les images de la salle sont là : ses lampes et ses couleurs éclairent l'équipement. */
+  private reflectHall() {
+    if (this.gone) return;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const { length, width } = this.surface;
+    const next = pmrem.fromScene(this.hall.mirrorScene(), 0.01, 0.1, 200, {
+      position: new THREE.Vector3(length / 2, 1.4, width / 2),
+    });
+    pmrem.dispose();
+    this.envMap.dispose();
+    this.envMap = next.texture;
+    this.scene.environment = this.envMap;
+    this.scene.environmentIntensity = 0.62;
   }
 
   resize(w: number, h: number) {
@@ -294,7 +307,7 @@ export class Rink3D {
 
     for (const g of this.goals)
       g.lamp.color.set(g === scored && now % 500 < 300 ? '#ff4a35' : '#7a1712');
-    this.crowd.update(dt, !!scored);
+    this.hall.update(dt, !!scored);
     this.snow.update(dt);
 
     this.syncCones(input.markers ?? []);
@@ -311,6 +324,17 @@ export class Rink3D {
     this.sun.target.position.set(c.x, 0, c.y);
     this.sun.position.set(c.x - 4, 20, c.y + 6);
     this.sun.target.updateMatrixWorld();
+    this.draw();
+  }
+
+  /** Tout est chargé : salle, modèle des joueurs. */
+  get ready(): Promise<unknown> {
+    return Promise.all([this.hall.ready, modelReady]);
+  }
+
+  /** Dessine le reflet dans la glace, puis l'image. */
+  draw() {
+    this.ice.reflect(this.renderer, this.scene, this.camera);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -671,7 +695,10 @@ export class Rink3D {
   }
 
   dispose() {
+    this.gone = true;
+    this.ice.free();
     this.scene.traverse((o) => {
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
       if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
         o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -738,7 +765,7 @@ function buildPuck(): THREE.Group {
   puck.position.y = 0.02;
   // Halo pour qu'on le voie de loin (comme dans les jeux vidéo).
   const halo = new THREE.Mesh(
-    new THREE.RingGeometry(0.11, 0.17, 24),
+    new THREE.RingGeometry(0.115, 0.14, 40),
     new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, transparent: true, opacity: 0.8 }),
   );
   halo.rotation.x = -Math.PI / 2;
