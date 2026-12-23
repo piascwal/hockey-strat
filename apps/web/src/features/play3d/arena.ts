@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import type { GoalSpec, Marking, SurfaceSpec } from '@hockey-strat/engine';
-import { LOOK, canvasTex, dice, drawViper, paint, placed, tubeAlong, weld } from './look';
+import { LOOK, canvasTex, dice, paint, placed, weld } from './look';
+import { IceMirror } from './ice';
+import toit from './assets/toit.webp';
+import tour0 from './assets/tour0.webp';
+import tour1 from './assets/tour1.webp';
 
 /**
- * La patinoire : une petite salle du Sud, pas un stade. Charpente en bois comme la coque
- * d'un bateau retourné, grandes baies sur le pic Saint-Loup,
- * les pins parasols et l'étang, gradins en bancs, guirlandes de fanions,
- * bandes blanches toutes simples. Tout suit le contour de la surface, quelle que soit sa taille.
+ * La patinoire : glace, bandes et cage en vraie 3D, la salle autour en images calculées.
+ * Tout suit le contour de la surface, quelle que soit sa taille.
  */
 
 /* ---------------------------------------------------------------- contour */
@@ -103,9 +105,9 @@ const std = (o: THREE.MeshStandardMaterialParameters) =>
 
 /* ---------------------------------------------------------------- glace */
 
-const PX_PER_M = 40;
+const PX_PER_M = 64;
 
-export function buildIce(s: SurfaceSpec): THREE.Mesh {
+export function buildIce(s: SurfaceSpec): IceMirror {
   const tex = canvasTex(Math.round(s.length * PX_PER_M), Math.round(s.width * PX_PER_M), (g) => {
     g.scale(PX_PER_M, PX_PER_M);
     g.fillStyle = '#f3f8fb';
@@ -124,17 +126,16 @@ export function buildIce(s: SurfaceSpec): THREE.Mesh {
       g.fillRect(x - r, y - r, r * 2, r * 2);
     }
     for (const m of s.markings) drawMarking(g, m);
-    drawCentre(g, s);
     // Traces de patins : longues courbes fines, par paires, et freinages poudrés.
     g.lineCap = 'round';
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 26; i++) {
       const x = roll() * s.length;
       const y = roll() * s.width;
       const a = roll() * Math.PI * 2;
       const len = 1.5 + roll() * 5;
       const bend = (roll() - 0.5) * 3;
       const white = i % 3 !== 0;
-      g.strokeStyle = white ? 'rgba(255,255,255,0.75)' : 'rgba(96,158,170,0.3)';
+      g.strokeStyle = white ? 'rgba(255,255,255,0.4)' : 'rgba(120,150,170,0.16)';
       g.lineWidth = 0.018 + roll() * 0.02;
       for (const o of [0, 0.13]) {
         const ox = -Math.sin(a) * o;
@@ -151,26 +152,9 @@ export function buildIce(s: SurfaceSpec): THREE.Mesh {
       }
     }
   });
-  const geo = new THREE.PlaneGeometry(s.length, s.width);
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({ map: tex, roughness: 0.22, metalness: 0 }),
-  );
-  mesh.rotation.x = -Math.PI / 2;
+  const mesh = new IceMirror(s.length, s.width, tex);
   mesh.position.set(s.length / 2, 0, s.width / 2);
-  mesh.receiveShadow = true;
   return mesh;
-}
-
-/** Emblème peint sous la glace, au centre. */
-function drawCentre(g: CanvasRenderingContext2D, s: SurfaceSpec) {
-  if (s.length < 40) return;
-  g.save();
-  g.translate(s.length / 2, s.width / 2);
-  g.rotate(Math.PI / 2);
-  g.globalAlpha = 0.85;
-  drawViper(g, 2.4, LOOK.navySoft, LOOK.orange);
-  g.restore();
 }
 
 function drawMarking(g: CanvasRenderingContext2D, m: Marking) {
@@ -208,6 +192,44 @@ function drawMarking(g: CanvasRenderingContext2D, m: Marking) {
 
 /* ---------------------------------------------------------------- bandes */
 
+/** Panneaux de bande : joints tous les 2,4 m, traces de palets et de coups de crosse. */
+function panels() {
+  const t = canvasTex(2048, 256, (g, w, h) => {
+    g.fillStyle = '#eef0f1';
+    g.fillRect(0, 0, w, h);
+    const roll = dice(17);
+    const shade = g.createLinearGradient(0, 0, 0, h);
+    shade.addColorStop(0, 'rgba(40,60,90,0)');
+    shade.addColorStop(1, 'rgba(40,60,90,0.2)');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 170; i++) {
+      const x = roll() * w;
+      const y = h * (0.25 + 0.75 * Math.sqrt(roll()));
+      g.strokeStyle = `rgba(25,28,36,${0.05 + roll() * 0.22})`;
+      g.lineWidth = 1 + roll() * 3;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(
+        x + 20,
+        y + 8 * (roll() - 0.5),
+        x + 14 + roll() * 60,
+        y + 16 * (roll() - 0.5),
+      );
+      g.stroke();
+    }
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = 'rgba(20,26,40,0.55)';
+      g.fillRect((i * w) / 4, 0, 3, h);
+      g.fillStyle = 'rgba(255,255,255,0.7)';
+      g.fillRect((i * w) / 4 + 3, 0, 2, h);
+    }
+  });
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.set(1 / 9.6, 1);
+  return t;
+}
+
 export function buildBoards(s: SurfaceSpec): THREE.Group {
   const g = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true) => {
@@ -221,7 +243,7 @@ export function buildBoards(s: SurfaceSpec): THREE.Group {
       [0, 0.2],
       [0, 1.02],
     ]),
-    std({ color: LOOK.tape, roughness: 0.4 }),
+    std({ map: panels(), roughness: 0.32 }),
   );
   add(
     loft(s, [
@@ -281,175 +303,38 @@ export function buildBoards(s: SurfaceSpec): THREE.Group {
   return g;
 }
 
-/* ---------------------------------------------------------------- gradins */
-
-export const ROWS = 6;
-export const ROW_DEPTH = 0.95;
-export const FIRST_ROW = 1.9;
-/** Le premier rang est surélevé : un mur uni sépare le jeu du public. */
-export const rowHeight = (i: number) => 2 + i * 0.52;
-
-export function buildStands(s: SurfaceSpec): THREE.Group {
-  const g = new THREE.Group();
-  const steps: [number, number][] = [
-    [0.2, 0.02],
-    [FIRST_ROW - 0.45, 0.02],
-  ];
-  for (let i = 0; i < ROWS; i++) {
-    const x = FIRST_ROW - 0.45 + i * ROW_DEPTH;
-    steps.push([x, rowHeight(i) - 0.38], [x + ROW_DEPTH, rowHeight(i) - 0.38]);
-  }
-  const stairs = new THREE.Mesh(loft(s, steps), std({ color: LOOK.navy, roughness: 0.9 }));
-  g.add(stairs);
-  // Bancs en bois clair.
-  const wood = std({ color: LOOK.wood, roughness: 0.7 });
-  for (let i = 0; i < ROWS; i++) {
-    const x = FIRST_ROW - 0.12 + i * ROW_DEPTH;
-    const y = rowHeight(i);
-    g.add(
-      new THREE.Mesh(
-        loft(s, [
-          [x, y - 0.09],
-          [x, y],
-          [x + 0.36, y],
-          [x + 0.36, y - 0.09],
-        ]),
-        wood,
-      ),
-    );
-  }
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(s.length + 60, s.width + 60),
-    std({ color: LOOK.navy, roughness: 1 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(s.length / 2, -0.03, s.width / 2);
-  g.add(floor);
-  return g;
-}
-
 /* ---------------------------------------------------------------- salle */
 
-const WALL = FIRST_ROW + ROWS * ROW_DEPTH + 0.6;
-const WALL_LOW = rowHeight(ROWS - 1) - 0.4;
-const WALL_TOP = WALL_LOW + 4.2;
+/**
+ * La salle (gradins, public, charpente en bois, soir sur la garrigue) est modélisée et éclairée
+ * dans Blender, puis photographiée tout le long du contour (tools/patinoire/). Ici, ces images
+ * habillent une coque simple : le relief et la lumière sont dans l'image, le téléphone n'a
+ * presque rien à calculer.
+ */
+const HULL: readonly (readonly [number, number])[] = [
+  [1.45, 0],
+  [1.45, 1.75],
+  [2.1, 2.35],
+  [6.85, 5.1],
+  [7, 6],
+  [8.5, 8.9],
+];
+const WALL = 8.5;
+const WALL_TOP = 8.4;
 /** Voûte haute : la caméra peut monter à 14 m au-dessus de la glace sans rien toucher. */
 const RISE = 11.5;
+const LAMP_H = 10.2;
 
-/** Murs en lames de bois, percés de baies : dehors, le Sud au soleil couchant. */
-function wallTexture() {
-  const t = canvasTex(2048, 512, (g, w, h) => {
-    const roll = dice(23);
-    const sky = g.createLinearGradient(0, 0, 0, h * 0.8);
-    sky.addColorStop(0, '#1b2c6e');
-    sky.addColorStop(0.4, '#8a5a8c');
-    sky.addColorStop(0.72, '#ff9a5c');
-    g.fillStyle = sky;
-    g.fillRect(0, 0, w, h);
-    // Soleil bas, pic Saint-Loup (pente douce d'un côté, falaise de l'autre), garrigue, étang.
-    const hill = (color: string, pts: readonly (readonly [number, number])[]) => {
-      g.fillStyle = color;
-      g.beginPath();
-      g.moveTo(0, h);
-      for (const [x, y] of pts) g.lineTo(x, y);
-      g.lineTo(w, h);
-      g.fill();
-    };
-    for (const x of [360, 1430]) {
-      g.fillStyle = '#fff1b8';
-      g.beginPath();
-      g.arc(x, 236, 40, 0, 7);
-      g.fill();
-    }
-    hill('#5b4a86', [
-      [0, 285],
-      [300, 262],
-      [560, 270],
-      [760, 190],
-      [870, 118],
-      [905, 112],
-      [935, 205],
-      [1010, 240],
-      [1100, 205],
-      [1180, 160],
-      [1205, 166],
-      [1235, 250],
-      [1500, 280],
-      [1800, 258],
-      [w, 285],
-    ]);
-    hill('#2c3570', [
-      [0, 312],
-      [200, 296],
-      [480, 314],
-      [800, 292],
-      [1200, 312],
-      [1600, 294],
-      [w, 312],
-    ]);
-    g.fillStyle = '#f0a37e';
-    g.fillRect(0, 328, w, 40);
-    g.fillStyle = 'rgba(255,241,184,0.7)';
-    for (let i = 0; i < 40; i++) g.fillRect(roll() * w, 330 + roll() * 22, 20 + roll() * 40, 2);
-    // Pins parasols, et quelques flamants roses les pieds dans l'eau.
-    for (let i = 0; i < 9; i++) {
-      const x = 70 + i * 228 + roll() * 70;
-      const k = 0.85 + roll() * 0.4;
-      g.strokeStyle = '#141b3a';
-      g.lineWidth = 7 * k;
-      g.beginPath();
-      g.moveTo(x, 365);
-      g.quadraticCurveTo(x + 14 * k, 290, x + 4, 365 - 130 * k);
-      g.stroke();
-      g.fillStyle = '#16224f';
-      for (const [o, y, rx] of [
-        [-34, 124, 36],
-        [38, 126, 38],
-        [2, 142, 48],
-      ] as const) {
-        g.beginPath();
-        g.ellipse(x + o * k, 365 - y * k, rx * k, 17 * k, 0, 0, 7);
-        g.fill();
-      }
-    }
-    g.lineWidth = 2.5;
-    for (let i = 0; i < 12; i++) {
-      const x = roll() * w;
-      g.strokeStyle = g.fillStyle = '#ffd9cf';
-      g.beginPath();
-      g.ellipse(x, 326, 11, 6, -0.2, 0, 7);
-      g.fill();
-      g.beginPath();
-      g.moveTo(x + 9, 324);
-      g.bezierCurveTo(x + 22, 316, x + 8, 306, x + 18, 302);
-      g.moveTo(x, 331);
-      g.lineTo(x, 350);
-      g.stroke();
-    }
-    // Lames de bois autour des baies.
-    const plank = (x: number, y: number, pw: number, ph: number) => {
-      for (let i = 0; i < pw; i += 16) {
-        const k = 0.86 + roll() * 0.2;
-        g.fillStyle = `rgb(${Math.round(190 * k)},${Math.round(133 * k)},${Math.round(78 * k)})`;
-        g.fillRect(x + i, y, Math.min(16, pw - i), ph);
-        g.fillStyle = 'rgba(60,30,10,0.35)';
-        g.fillRect(x + i, y, 1.5, ph);
-      }
-    };
-    plank(0, 0, w, 60);
-    plank(0, 360, w, h - 360);
-    for (let i = 0; i < 8; i++) plank(i * 256, 0, 48, h);
-    g.fillStyle = LOOK.tape;
-    for (let i = 0; i < 8; i++) {
-      const x = i * 256 + 48;
-      g.fillRect(x, 56, 208, 8);
-      g.fillRect(x, 354, 208, 10);
-      for (const o of [0, 100, 200]) g.fillRect(x + o, 56, 8, 304);
-    }
-  });
-  t.wrapS = THREE.RepeatWrapping;
+const loader = new THREE.TextureLoader();
+function photo(url: string) {
+  const t = loader.load(url);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
+/** Images déjà éclairées : montrées telles quelles, sans lumière ni courbe « film ». */
+const baked = (map: THREE.Texture) =>
+  new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, toneMapped: false, fog: false });
 
 /** Point de la voûte au-dessus du contour : k = 0 au mur, 1 au faîtage. */
 function vault(s: SurfaceSpec, p: RingPoint, k: number, out = new THREE.Vector3()) {
@@ -461,143 +346,178 @@ function vault(s: SurfaceSpec, p: RingPoint, k: number, out = new THREE.Vector3(
   return out.set(x0 + (cx - x0) * k, WALL_TOP + rise * RISE, z0 + (half - z0) * k);
 }
 
-export function buildHall(s: SurfaceSpec): THREE.Group {
-  const g = new THREE.Group();
-  const path = ring(s, 0);
-  const repeat = Math.max(2, Math.round(path.length / 32));
-  g.add(
-    new THREE.Mesh(
-      loft(
-        s,
-        [
-          [WALL, WALL_LOW - 1],
-          [WALL, WALL_TOP],
-        ],
-        repeat / path.length,
-        true,
-      ),
-      new THREE.MeshBasicMaterial({ map: wallTexture(), side: THREE.DoubleSide }),
-    ),
-  );
-  // Voûte en planches teintées, comme une coque de bateau retournée.
-  const n = 96;
-  const rows = 10;
+/** Longueur du contour photographié (patinoire de 60 × 30 m), en deux images. */
+const PHOTO = 165.407;
+/**
+ * Moitié du tour de la salle ; u suit le contour, v la longueur du profil. Sur une surface plus
+ * petite on montre un bout plus court des images : le public garde sa taille.
+ */
+function hullHalf(s: SurfaceSpec, half: 0 | 1): THREE.BufferGeometry {
+  const n = 120;
+  const base = ring(s, 0);
+  const from = (half * PHOTO) / 2;
+  const share = Math.min(1, Math.max(0, (base.length - from) / (PHOTO / 2)));
+  const lens = [0];
+  for (let j = 1; j < HULL.length; j++) {
+    const [a, b] = [HULL[j - 1]!, HULL[j]!];
+    lens.push(lens[j - 1]! + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  const total = lens[lens.length - 1]!;
   const pos: number[] = [];
-  const col: number[] = [];
+  const uv: number[] = [];
   const idx: number[] = [];
-  const v = new THREE.Vector3();
-  const lo = new THREE.Color('#1c2c66');
-  const hi = new THREE.Color('#0a1230');
-  const tone = new THREE.Color();
-  for (let j = 0; j <= rows; j++)
+  HULL.forEach(([grow, y], j) => {
     for (let i = 0; i <= n; i++) {
-      vault(s, path.at((i / n) * path.length), j / rows, v);
-      pos.push(v.x, v.y, v.z);
-      tone.lerpColors(lo, hi, j / rows);
-      col.push(tone.r, tone.g, tone.b);
-      if (i < n && j < rows) {
+      const p = base.at(Math.min(base.length - 1e-4, from + (i / n) * share * (PHOTO / 2)));
+      pos.push(p.x + p.nx * grow, y, p.z + p.nz * grow);
+      uv.push((i / n) * share, lens[j]! / total);
+      if (i < n && j < HULL.length - 1) {
         const a = j * (n + 1) + i;
         idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
       }
     }
-  const hull = new THREE.BufferGeometry();
-  hull.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  hull.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  hull.setIndex(idx);
-  g.add(
-    new THREE.Mesh(
-      hull,
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    ),
-  );
-
-  // Arcs en bois, lisses de la coque et lampes boules.
-  const ribs: THREE.BufferGeometry[] = [];
-  const count = Math.round(path.length / 5.6);
-  const bulbs: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < count; i++) {
-    const p = path.at(((i + 0.5) / count) * path.length);
-    const pts = Array.from({ length: 9 }, (_, k) => {
-      const q = vault(s, p, k / 8);
-      q.y -= 0.12;
-      return q;
-    });
-    ribs.push(paint(tubeAlong(pts, 0.17, 14, 6), i % 2 ? '#c98f4f' : LOOK.wood));
-    const q = vault(s, p, 0.42);
-    bulbs.push(
-      paint(placed(new THREE.SphereGeometry(0.34, 12, 8), [q.x, q.y - 0.9, q.z]), '#fff3cf'),
-    );
-    bulbs.push(
-      paint(
-        placed(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4), [q.x, q.y - 0.4, q.z]),
-        LOOK.rubber,
-      ),
-    );
-  }
-  for (const k of [0.25, 0.55, 0.85]) {
-    const pts = Array.from({ length: 60 }, (_, i) => vault(s, path.at((i / 60) * path.length), k));
-    ribs.push(paint(tubeAlong(pts, 0.08, 120, 5, true), LOOK.woodDark));
-  }
-  // Poutre faîtière : tous les arcs s'y rejoignent.
-  const half = s.width / 2;
-  const top = WALL_TOP + RISE - 0.15;
-  const ridge = [half - 0.3, s.length / 2, s.length - half + 0.3];
-  ribs.push(
-    paint(
-      tubeAlong(
-        ridge.map((x) => new THREE.Vector3(x, top, half)),
-        0.32,
-        8,
-        8,
-      ),
-      LOOK.woodDark,
-    ),
-  );
-  for (const x of [ridge[0]!, ridge[2]!])
-    ribs.push(paint(placed(new THREE.SphereGeometry(0.5, 12, 8), [x, top, half]), LOOK.woodDark));
-  const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
-  g.add(new THREE.Mesh(weld(ribs), new THREE.MeshLambertMaterial({ vertexColors: true })));
-  g.add(new THREE.Mesh(weld(bulbs), glow));
-  g.add(buildBunting(s));
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
   return g;
 }
 
-/** Guirlandes de fanions tendues au-dessus des gradins. */
-function buildBunting(s: SurfaceSpec): THREE.Group {
-  const g = new THREE.Group();
-  const path = ring(s, FIRST_ROW + ROW_DEPTH * (ROWS - 1));
-  const swags = Math.round(path.length / 7);
-  const per = 9;
-  const tri = new THREE.Shape([
-    new THREE.Vector2(-0.24, 0),
-    new THREE.Vector2(0.24, 0),
-    new THREE.Vector2(0, -0.52),
-  ]);
-  const flags = new THREE.InstancedMesh(
-    new THREE.ShapeGeometry(tri),
-    std({ roughness: 0.9 }),
-    swags * per,
-  );
-  const colors = [LOOK.tape, LOOK.orange, LOOK.navySoft].map((c) => new THREE.Color(c));
-  const o = new THREE.Object3D();
-  const line: THREE.Vector3[] = [];
-  for (let i = 0; i < swags * per; i++) {
-    const k = (i % per) / per;
-    const p = path.at((i / (swags * per)) * path.length);
-    const y = WALL_TOP - 0.7 - Math.sin((k + 0.5 / per) * Math.PI) * 0.7;
-    o.position.set(p.x, y, p.z);
-    o.rotation.y = Math.atan2(-p.nx, -p.nz);
-    o.updateMatrix();
-    flags.setMatrixAt(i, o.matrix);
-    flags.setColorAt(i, colors[i % colors.length]!);
-    line.push(new THREE.Vector3(p.x, y, p.z));
+export class Hall {
+  readonly group = new THREE.Group();
+  /** Les images sont arrivées : on peut calculer les reflets de la salle. */
+  readonly ready: Promise<unknown>;
+  private cheer = { value: 0 };
+  private time = { value: 0 };
+
+  constructor(private s: SurfaceSpec) {
+    const mats = [tour0, tour1].map((url) => {
+      const m = baked(photo(url));
+      // But : le public se lève et saute, chaque rang à son rythme.
+      m.onBeforeCompile = (sh) => {
+        sh.uniforms.uCheer = this.cheer;
+        sh.uniforms.uTime = this.time;
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uCheer, uTime;')
+          .replace(
+            '#include <map_fragment>',
+            `vec2 crowdUv = vMapUv;
+float inCrowd = smoothstep(0.2, 0.24, crowdUv.y) * (1.0 - smoothstep(0.62, 0.68, crowdUv.y));
+float who = crowdUv.x * 150.0;
+float hop = sin(uTime * 9.0 + who * 2.1 + sin(who * 0.73 + crowdUv.y * 60.0) * 3.0);
+crowdUv.y -= inCrowd * uCheer * 0.011 * hop * hop;
+crowdUv.x += inCrowd * uCheer * 0.0006 * sin(uTime * 7.0 + who * 1.3 + crowdUv.y * 90.0);
+diffuseColor *= texture2D(map, crowdUv);`,
+          );
+      };
+      return m;
+    });
+    const roofMap = photo(toit);
+    // Le plafond reste dans la pénombre : la lumière est sur la glace.
+    const roof = baked(roofMap);
+    roof.color.set('#8d8a92');
+    this.group.add(
+      new THREE.Mesh(hullHalf(s, 0), mats[0]),
+      new THREE.Mesh(hullHalf(s, 1), mats[1]),
+      new THREE.Mesh(this.roof(), roof),
+      this.lamps(),
+    );
+    const floor = new THREE.Mesh(
+      loft(s, [
+        [0.1, -0.02],
+        [1.5, -0.02],
+      ]),
+      new THREE.MeshBasicMaterial({ color: '#10121a', side: THREE.DoubleSide }),
+    );
+    this.group.add(floor);
+    const maps = [...mats.map((m) => m.map!), roofMap];
+    this.ready = Promise.all(
+      maps.map(
+        (t) =>
+          new Promise<void>((done) => {
+            const look = () => (t.image ? done() : setTimeout(look, 60));
+            look();
+          }),
+      ),
+    );
   }
-  const rope = new THREE.LineLoop(
-    new THREE.BufferGeometry().setFromPoints(line),
-    new THREE.LineBasicMaterial({ color: LOOK.tape }),
-  );
-  g.add(flags, rope);
-  return g;
+
+  private roof() {
+    const { s } = this;
+    const path = ring(s, 0);
+    const n = 96;
+    const rows = 10;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const v = new THREE.Vector3();
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= n; i++) {
+        vault(s, path.at((i / n) * path.length), 0.012 + (j / rows) * 0.988, v);
+        pos.push(v.x, v.y, v.z);
+        // Image prise à la verticale, depuis la glace : 78 m de large.
+        uv.push(
+          (v.x - s.length / 2) / (18 + s.length) + 0.5,
+          (v.z - s.width / 2) / (17.99 + s.width) + 0.5,
+        );
+        if (i < n && j < rows) {
+          const a = j * (n + 1) + i;
+          idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
+        }
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    return g;
+  }
+
+  /** Dalles de lumière au-dessus de la glace : vraies pièces, pour leurs reflets. */
+  private lamps(power = 1): THREE.Object3D {
+    const { s } = this;
+    const cols = Math.max(2, Math.round((s.length - 4) / 8));
+    const lit = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(2.2, 0.08, 0.42),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(1, 0.985, 0.95).multiplyScalar(power),
+        toneMapped: false,
+      }),
+      cols * 3,
+    );
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < cols * 3; i++)
+      lit.setMatrixAt(
+        i,
+        m.makeTranslation(
+          ((Math.floor(i / 3) + 0.5) / cols) * s.length,
+          LAMP_H,
+          s.width * [0.217, 0.5, 0.783][i % 3]!,
+        ),
+      );
+    return lit;
+  }
+
+  /** La salle seule, lampes très vives : sert à calculer ce qui se reflète sur l'équipement. */
+  mirrorScene(): THREE.Scene {
+    const scene = new THREE.Scene();
+    for (const o of this.group.children)
+      if (!(o instanceof THREE.InstancedMesh)) scene.add(o.clone());
+    scene.add(this.lamps(26));
+    const ice = new THREE.Mesh(
+      new THREE.PlaneGeometry(this.s.length, this.s.width),
+      new THREE.MeshBasicMaterial({ color: '#dfe7ee' }),
+    );
+    ice.rotation.x = -Math.PI / 2;
+    ice.position.set(this.s.length / 2, 0, this.s.width / 2);
+    scene.add(ice);
+    return scene;
+  }
+
+  update(dt: number, happy: boolean) {
+    this.cheer.value += ((happy ? 1 : 0) - this.cheer.value) * (1 - Math.exp(-dt * 4));
+    this.time.value += dt;
+  }
 }
 
 /* ---------------------------------------------------------------- cage */

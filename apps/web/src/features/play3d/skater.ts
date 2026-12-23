@@ -1,78 +1,53 @@
 import * as THREE from 'three';
 import type { PlayerFrame, PuckState, TeamSide, Vec2 } from '@hockey-strat/engine';
 import { FOCUS_COLOR } from '../board/colors';
-import { DRAPE, Sleeve, pants, sock, thigh, torso } from './body';
-import { jerseyCloth, limbCloth, pantsCloth } from './cloth';
+import { LOOK, TAG, canvasTex, hash, smooth, type MyLook } from './look';
 import {
-  BLADE,
-  blade,
-  blockerBoard,
-  catcher,
-  cuff,
-  glove,
-  knobGeo,
-  pad,
-  padFace,
-  paddleGeo,
-  shaft,
-  skate,
-  stickMat,
-  tapeMat,
-} from './gear';
-import { MOOD, buildHead, tagGeo, tapeTag } from './head';
-import { KIT, LOOK, canvasTex, hash, smooth, type MyLook } from './look';
+  Outfit,
+  clothMat,
+  elbowPole,
+  eyeMat,
+  gearMat,
+  hairMat,
+  hasModel,
+  limbFrame,
+  modelReady,
+  part,
+  skinMat,
+  tapedMat,
+  type BoneName,
+} from './model';
 import { labelSprite } from './player';
 import type { Snow } from './snow';
 
 /**
- * Le hockeyeur : un enfant de 10 ans aux proportions réelles (tête, buste, jambes et bras aux
- * vraies longueurs), en position de patineur : genoux pliés, dos penché, une main tout en haut de
- * la crosse et l'autre plus bas. Tout est modelé dans le code, sans fichier à
- * télécharger : la tête dans head.ts, les vêtements dans body.ts, l'équipement dans gear.ts.
- * Ici, il bouge : foulée réglée sur la distance parcourue, virages penchés, freinage qui fait
- * de la neige, geste du tir, joie après un but, gardien qui va chercher le palet.
+ * Le hockeyeur : un enfant de 10 ans, modèle préparé dans Blender (model.ts). Ici, il bouge :
+ * position de patineur genoux pliés et dos penché, foulée réglée sur la distance parcourue,
+ * virages penchés, freinage qui fait de la neige, geste du tir, joie après un but, gardien qui
+ * va chercher le palet. Les os de la tenue suivent des articulations calculées à chaque image.
  * Repère du corps : x = devant, y = haut, z = côté droit.
  */
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-/** Mesures d'un enfant de 10 ans sur patins (m) : hanche debout, cuisse, tibia, bras, avant-bras. */
-const HIP = 0.83;
-const THIGH = 0.35;
-const SHIN = 0.34;
-const ARM = 0.27;
-const FOREARM = 0.25;
-/** Tête à l'échelle du corps : environ un sixième de la taille, casque compris. */
-const HEAD: [number, number, number] = [0.77, 0.79, 0.72];
-/** Distance (m) à la caméra sous laquelle on montre le visage détaillé (et au-delà, on le retire). */
+/** Mesures d'un enfant de 10 ans sur patins (m), celles du modèle : hanche debout, cuisse, tibia. */
+const HIP = 0.86;
+const THIGH = 0.355;
+const SHIN = 0.364;
+/** Bras et avant-bras (un peu plus longs que le modèle : la manche s'étire avec eux). */
+const ARM = 0.25;
+const FOREARM = 0.235;
+/** Épaule et base du crâne, le long du dos (y) à partir du bassin. */
+const SHOULDER = { x: 0, y: 0.363, z: 0.158 };
+const SKULL = { x: 0.03, y: 0.53 };
+/** Longueur de la palette. */
+const BLADE = 0.27;
+/** Distance (m) à la caméra sous laquelle on montre la version soignée (et au-delà, on la retire). */
 const NEAR_IN = 9;
 const NEAR_OUT = 11;
 
-/** Une lueur douce sur les contours : la peau et les gants se détachent sans contour dur. */
-function rimmed(m: THREE.MeshStandardMaterial, k: number) {
-  m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <opaque_fragment>',
-      `float rimS = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
-outgoingLight += diffuseColor.rgb * rimS * ${k.toFixed(2)};
-#include <opaque_fragment>`,
-    );
-  };
-  m.customProgramCacheKey = () => `rim${k}`;
-  return m;
-}
-
-const painted = {
-  soft: rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 }), 0.35),
-  shiny: new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.24,
-    side: THREE.DoubleSide,
-  }),
-  leather: rimmed(
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, side: THREE.DoubleSide }),
-    0.25,
-  ),
-};
+/** Cheveux des autres joueurs ; ceux de l'enfant sont cuivrés. */
+const HAIR = ['#3a2a20', '#1d1714', '#7a5a38', '#5a3a26', '#a8875a', '#2a201b'];
+const COPPER = '#c8683a';
 const ringMat = new THREE.MeshBasicMaterial({ color: FOCUS_COLOR, side: THREE.DoubleSide });
 let contactMat: THREE.MeshBasicMaterial | null = null;
 /** Ombre de contact : foncée sous les patins, fondue sur les bords. */
@@ -91,7 +66,7 @@ function contactShade() {
   }));
 }
 const contactGeo = new THREE.PlaneGeometry(1.25, 1.25);
-const ringGeo = new THREE.RingGeometry(0.46, 0.58, 40);
+const ringGeo = new THREE.RingGeometry(0.5, 0.535, 64);
 
 const m4 = new THREE.Matrix4();
 const ax = V(0, 0, 0);
@@ -147,7 +122,7 @@ export interface Player3D {
   updateSimple(pos: Vec2, facing: number, moving: boolean): void;
   /** Avant chaque image : temps écoulé, palet (regard, arrêt du gardien) et émotion du moment. */
   watch(dt: number, puck: PuckView | null, feeling?: Feeling): void;
-  /** Distance à la caméra (m) : le visage n'est détaillé que de près. */
+  /** Distance à la caméra (m) : version soignée de près, légère de loin. */
   detail(distance: number): void;
 }
 
@@ -156,22 +131,22 @@ export class Skater implements Player3D {
   private body = new THREE.Group();
   private upper = new THREE.Group();
   private head = new THREE.Group();
-  private hips: THREE.Mesh;
-  private chest: THREE.Mesh;
-  private legs: { thigh: THREE.Mesh; shin: THREE.Mesh; foot: THREE.Mesh; pad?: THREE.Mesh }[] = [];
-  private sleeves: Sleeve[] = [];
-  private cuffs: THREE.Mesh[] = [];
-  private gloves: THREE.Mesh[] = [];
-  private shaft: THREE.Mesh;
-  private knob: THREE.Mesh;
+  /** La tenue et ses os ; absente tant que le modèle se télécharge. */
+  private outfit?: Outfit;
+  private feet: THREE.Group[] = [new THREE.Group(), new THREE.Group()];
+  private pads: THREE.Group[] = [];
+  private gloves: THREE.Group[] = [];
+  private shaft = new THREE.Group();
+  private knob = new THREE.Group();
   private blade = new THREE.Group();
-  private paddle?: THREE.Mesh;
-  private blocker?: THREE.Mesh;
+  private paddle?: THREE.Group;
+  private blocker?: THREE.Group;
   private tag: THREE.Sprite;
   private ring: THREE.Mesh;
-  private faces: { far?: THREE.Group; near?: THREE.Group; live?: THREE.Mesh } = {};
+  private fine = false;
   private swaps: ((fine: boolean) => void)[] = [];
-  private makeHead: (fine: boolean) => { group: THREE.Group; live: THREE.Mesh };
+  private bone = new THREE.Matrix4();
+  private behind = V(0, 0.9, 0);
 
   private dt = 0;
   private puck: PuckView | null = null;
@@ -200,8 +175,6 @@ export class Skater implements Player3D {
   private side = 1;
   private joy = 0;
   private sorry = 0;
-  private effort = 0;
-  private blink = 2;
   /** Où le palet va passer, vu du gardien (m vers sa droite). */
   private aim = 0;
   private puckWas: Vec2 | null = null;
@@ -214,82 +187,27 @@ export class Skater implements Player3D {
     me?: MyLook,
     private snow?: Snow,
   ) {
-    const c = KIT[team];
     const digits = me?.number || (/^\d+$/.test(label) ? label : goalie ? '1' : '9');
     this.phase = (hash(id) % 628) / 100;
     this.clock = this.phase * 3;
     this.brakeSide = hash(id) % 2 ? 1 : -1;
-    this.blink = 1 + (hash(id) % 30) / 10;
-    const nylon = pantsCloth(team);
-    const add = (parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material) => {
-      const o = new THREE.Mesh(g, m);
-      o.castShadow = o.receiveShadow = true;
-      parent.add(o);
-      return o;
-    };
-
-    /** Pièce en deux versions : légère de loin, soignée de près. */
-    const both = (
-      parent: THREE.Object3D,
-      make: (fine: boolean) => THREE.BufferGeometry,
-      m: THREE.Material,
-    ) => {
-      const o = add(parent, make(false), m);
-      this.swaps.push((fine) => (o.geometry = make(fine)));
-      return o;
-    };
-
-    this.hips = add(this.body, pants(), nylon);
-    for (let i = 0; i < 2; i++) {
-      this.legs.push({
-        thigh: both(this.body, thigh, nylon),
-        shin: both(this.body, sock, limbCloth(team, 'sock')),
-        foot: both(this.body, skate, painted.leather),
-        pad: goalie ? add(this.body, pad(), padFace(team)) : undefined,
-      });
-      const s = new Sleeve(limbCloth(team, 'sleeve'), goalie ? 1.22 : 1);
-      s.mesh.castShadow = s.mesh.receiveShadow = true;
-      this.sleeves.push(s);
-      this.group.add(s.mesh);
-      this.cuffs.push(both(this.group, (n) => cuff(team, n), painted.leather));
-      this.legs[i]!.foot.scale.setScalar(0.93);
-      this.cuffs[i]!.scale.set(0.84, 0.95, 0.84);
-    }
-    this.chest = both(this.upper, torso, jerseyCloth(team, digits, me?.name));
-    if (goalie) this.chest.scale.set(1.2, 1, 1.14);
-    this.makeHead = (fine) => {
-      const { soft, shiny } = buildHead(team, `${team}-${id}-${label}`, goalie, !!me?.hero, fine);
-      const group = new THREE.Group();
-      const live = add(group, soft, painted.soft);
-      add(group, shiny, painted.shiny);
-      if (!goalie) add(group, tagGeo(), tapeTag(digits));
-      this.head.add(group);
-      return { group, live };
-    };
-    this.faces.far = this.makeHead(false).group;
-    this.head.position.set(0.055, 0.632, 0);
-    this.head.scale.set(...HEAD);
+    this.head.position.set(SKULL.x, SKULL.y, 0);
     this.upper.add(this.head);
-    this.body.add(this.upper);
+    this.body.add(this.upper, ...this.feet);
     this.body.rotation.order = 'YXZ';
-
+    this.group.add(this.shaft, this.knob, this.blade);
+    this.gloves = [new THREE.Group(), new THREE.Group()];
     if (goalie) {
-      this.gloves.push(both(this.group, (n) => glove(team, n), painted.leather));
-      this.gloves.push(add(this.group, catcher(team), painted.leather));
-      this.blocker = add(this.group, blockerBoard(), padFace(team));
-      this.paddle = add(this.group, paddleGeo, stickMat);
-    } else
-      for (let i = 0; i < 2; i++)
-        this.gloves.push(both(this.group, (n) => glove(team, n), painted.leather));
-    const tape = tapeMat(me?.tape ?? (goalie ? LOOK.tape : LOOK.rubber));
-    this.shaft = add(this.group, shaft(team), painted.leather);
-    this.knob = add(this.group, knobGeo, tape);
-    add(this.blade, blade(), stickMat);
-    const wrap = add(this.blade, blade(), tape);
-    wrap.scale.set(0.72, 1.07, 1.25);
-    wrap.position.x = 0.012;
-    if (goalie) this.blade.scale.set(1.25, 1.5, 1.2);
-    this.group.add(this.blade);
+      this.pads = [new THREE.Group(), new THREE.Group()];
+      this.blocker = new THREE.Group();
+      this.paddle = new THREE.Group();
+      this.body.add(...this.pads);
+      this.group.add(this.blocker, this.paddle);
+    }
+    for (const g of this.gloves) this.group.add(g);
+    const dress = () => this.dress(team, digits, id, me);
+    if (hasModel()) dress();
+    else void modelReady.then(dress);
 
     const contact = new THREE.Mesh(contactGeo, contactShade());
     contact.rotation.x = -Math.PI / 2;
@@ -301,9 +219,54 @@ export class Skater implements Player3D {
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.014;
     this.ring.visible = false;
-    this.tag = labelSprite(label, team === 'home' ? c.second : c.dark);
+    this.tag = labelSprite(label, TAG[team]);
     this.tag.position.y = 1.95;
     this.group.add(contact, this.ring, this.body, this.tag);
+  }
+
+  private solid(parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material) {
+    const o = new THREE.Mesh(g, m);
+    o.castShadow = o.receiveShadow = true;
+    parent.add(o);
+    return o;
+  }
+
+  /** Le modèle est là : on habille le joueur, chaque pièce en version légère ou soignée. */
+  private dress(team: TeamSide, digits: string, id: string, me?: MyLook) {
+    const add = (parent: THREE.Object3D, name: string, m: THREE.Material, painted = true) => {
+      const side = painted ? team : undefined;
+      const o = this.solid(parent, part(name, this.fine, side), m);
+      this.swaps.push((fine) => (o.geometry = part(name, fine, side)));
+      return o;
+    };
+    const outfit = new Outfit(clothMat(team, digits, me?.name, !!me?.hero));
+    this.outfit = outfit;
+    this.swaps.push((fine) => outfit.detail(fine));
+    this.group.add(outfit.mesh);
+
+    add(this.head, 'tete', skinMat(), false);
+    add(this.head, 'yeux', eyeMat(), false);
+    if (this.goalie) add(this.head, 'masque', gearMat);
+    else {
+      add(this.head, 'casque', gearMat);
+      add(this.head, 'grille', gearMat);
+    }
+    const hair = me?.hero ? COPPER : HAIR[hash(id) % HAIR.length]!;
+    add(this.head, me?.hero ? 'cheveux_moi' : 'cheveux', hairMat(hair), false);
+    for (const f of this.feet) add(f, 'patin', gearMat);
+    this.gloves.forEach((g, i) => add(g, this.goalie && i === 1 ? 'mitaine' : 'gant', gearMat));
+    this.pads.forEach((g, i) => {
+      add(g, 'jambiere', gearMat);
+      g.scale.z = i === 0 ? 1 : -1;
+    });
+    if (this.blocker) add(this.blocker, 'bouclier', gearMat);
+    if (this.paddle) add(this.paddle, 'pale', gearMat).position.y = -0.5;
+    const tape = tapedMat(me?.tape ?? (this.goalie ? LOOK.tape : LOOK.rubber));
+    add(this.shaft, 'manche', gearMat);
+    add(this.knob, 'embout', tape);
+    const blade = add(this.blade, 'palette', tape);
+    blade.position.x = -BLADE / 2;
+    if (this.goalie) this.blade.scale.set(1.25, 1.5, 1.2);
   }
 
   setRole(focus: boolean, firstPerson: boolean) {
@@ -315,17 +278,27 @@ export class Skater implements Player3D {
   }
 
   detail(distance: number) {
-    const shown = !!this.faces.near?.visible;
-    const fine = distance < (shown ? NEAR_OUT : NEAR_IN);
-    if (fine === shown) return;
-    if (fine && !this.faces.near) {
-      const { group, live } = this.makeHead(true);
-      this.faces.near = group;
-      this.faces.live = live;
-    }
+    const fine = distance < (this.fine ? NEAR_OUT : NEAR_IN);
+    if (fine === this.fine) return;
+    this.fine = fine;
     for (const swap of this.swaps) swap(fine);
-    this.faces.near!.visible = fine;
-    this.faces.far!.visible = !fine;
+  }
+
+  /** Place un os de la tenue (repère du groupe, ou du corps si `inBody`). */
+  private pose(
+    name: BoneName,
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    pole: THREE.Vector3,
+    inBody: boolean,
+    stretch = 1,
+  ) {
+    limbFrame(this.bone, a, b, pole, stretch);
+    if (inBody) this.bone.premultiply(this.body.matrix);
+    // Dans ses yeux : le corps est replié derrière la caméra, seules les manches restent.
+    if (this.eyes && !name.startsWith('bras') && !name.startsWith('avant'))
+      this.bone.makeScale(0, 0, 0).setPosition(this.behind);
+    this.outfit?.pose(name, this.bone);
   }
 
   watch(dt: number, puck: PuckView | null, feeling: Feeling = null) {
@@ -341,7 +314,6 @@ export class Skater implements Player3D {
     this.carried = pf.carrying;
     this.place(pf.pos, pf.facing);
     this.hold(pf.pos, pf.facing, pf.stick.hand, pf.stick.blade);
-    this.express();
   }
 
   updateSimple(pos: Vec2, facing: number) {
@@ -352,7 +324,6 @@ export class Skater implements Player3D {
       y: pos.y + f.y * a + f.x * b,
     });
     this.hold(pos, facing, at(0.3, 0.2), at(1.1, 0.35));
-    this.express();
   }
 
   private ease(rate: number) {
@@ -408,6 +379,7 @@ export class Skater implements Player3D {
   /** Corps : foulée, buste penché, tête tournée vers le palet, papillon du gardien. */
   private place(pos: Vec2, facing: number) {
     this.sense(pos, facing);
+    this.behind.set(-Math.cos(facing) * 0.7, 0.9, -Math.sin(facing) * 0.7);
     const { joy, sorry, brake, bank, back } = this;
     this.group.position.set(pos.x, 0, pos.y);
 
@@ -430,7 +402,7 @@ export class Skater implements Player3D {
     // Geste du tir : le poids passe sur l'avant, puis le buste se redresse.
     const swing = this.fling > 0 ? Math.sin(this.fling * Math.PI) : 0;
     const crouch =
-      (this.goalie ? 0.17 : 0.1 + 0.07 * go) +
+      (this.goalie ? 0.17 : 0.13 + 0.06 * go) +
       brake * 0.11 +
       swing * 0.05 -
       0.004 * breath -
@@ -441,11 +413,9 @@ export class Skater implements Player3D {
     const sway = s * 0.045;
     const bent = this.goalie
       ? 0.5 - b * 0.28 + sorry * 0.22
-      : 0.46 + 0.32 * go * (1 - back * 0.55) + brake * 0.08 + sorry * 0.2;
+      : 0.6 + 0.26 * go * (1 - back * 0.55) + brake * 0.08 + sorry * 0.2;
     this.lean += (bent * (1 - joy * 0.9) - this.lean) * this.ease(5);
-    this.hips.position.set(seat, hip, sway);
-    this.hips.rotation.set(s * 0.06, 0, -this.lean * 0.4);
-    this.upper.position.set(seat, hip + 0.04, sway);
+    this.upper.position.set(seat, hip, sway);
     // L'épaule de la main basse descend et avance vers la crosse.
     const tuck = this.goalie ? 0 : this.side * (1 - joy);
     this.upper.rotation.set(
@@ -469,15 +439,18 @@ export class Skater implements Player3D {
       'ZYX',
     );
 
-    // Le maillot suit : il se plaque en patinant, balance d'un côté à l'autre, frémit au vent.
-    const drape = this.chest.morphTargetInfluences!;
-    const rush = smooth(1, 6, this.speed);
-    drape[DRAPE.back] = rush * (1 - back) + brake * 0.4;
-    drape[DRAPE.side] = -Math.sin(this.phase - 0.7) * go * 0.8 - bank * 1.2;
-    drape[DRAPE.flutter] = rush * Math.sin(this.clock * 13) * 0.8 + joy * Math.sin(this.clock * 15);
+    this.body.updateMatrix();
+    this.upper.updateMatrix();
+    // Bassin : entre les jambes et le dos, pour que le bas du maillot tombe bien.
+    const seatP = V(seat, hip, sway);
+    const spine = V(0, 1, 0).transformDirection(this.upper.matrix);
+    const frontal = V(1, 0, 0).transformDirection(this.upper.matrix);
+    const pelvis = V(-0.05, 1, 0).lerp(spine, 0.62).normalize();
+    this.pose('buste', seatP, seatP.clone().add(spine), frontal, true);
+    this.pose('bassin', seatP, seatP.clone().add(pelvis), V(1, 0, 0), true);
 
     const fwd = V(1, 0, 0);
-    this.legs.forEach((leg, i) => {
+    for (let i = 0; i < 2; i++) {
       const k = i === 0 ? -1 : 1;
       const push = Math.max(0, s * k) * (1 - back * 0.7); // jambe qui pousse, vers l'arrière et le côté
       const lift = Math.max(0, -s * k) * (1 - back);
@@ -486,7 +459,7 @@ export class Skater implements Player3D {
       // En virage, la jambe extérieure passe devant l'autre.
       const cross = Math.max(0, -bank * k) * lift * 0.75;
       const stance = this.goalie ? 0.21 : 0.13 + 0.03 * go + brake * 0.05 + joy * 0.02;
-      const hipP = V(seat, hip - 0.03, k * 0.088 + sway);
+      const hipP = V(seat - 0.006, hip + 0.005, k * 0.091 + sway);
       const ankle = V(
         -0.04 - push * 0.42 + lift * 0.2 + cross * 0.4 + brake * k * 0.12 * this.brakeSide,
         0.19 + lift * 0.05 + push * 0.04 + bounce * 0.05,
@@ -504,22 +477,24 @@ export class Skater implements Player3D {
         knee.lerp(V(0.14, 0.14, k * 0.13), b);
         ankle.lerp(V(-0.02, 0.14, k * 0.45), b);
       }
-      // La culotte s'arrête au-dessus du genou, le protège-tibia prend le relais.
-      span(leg.thigh, hipP, hipP.clone().lerp(knee, 0.9), fwd);
-      span(leg.shin, knee.clone().lerp(ankle, -0.1), ankle, fwd);
-      if (leg.pad) {
+      const side = i === 0 ? 'G' : 'D';
+      this.pose(`cuisse${side}`, hipP, knee, fwd, true, hipP.distanceTo(knee) / THIGH);
+      this.pose(`tibia${side}`, knee, ankle, fwd, true, knee.distanceTo(ankle) / SHIN);
+      const guard = this.pads[i];
+      const foot = this.feet[i]!;
+      if (guard) {
         // Debout : elle suit le tibia et couvre le genou ; en papillon : à plat, vers le côté.
         const low = V(ankle.x + 0.13, 0.05, ankle.z).lerp(V(0.1, 0.15, k * 0.76), b);
         const top = V(knee.x + 0.1, 0.72, knee.z).lerp(V(0.16, 0.16, k * 0.08), b);
-        span(leg.pad, low, top, fwd, false);
+        span(guard, low, top, fwd, false);
       }
-      leg.foot.position.set(ankle.x + 0.01, ankle.y - 0.19 + b * 0.03, ankle.z);
-      leg.foot.rotation.set(
+      foot.position.set(ankle.x + 0.01, ankle.y - 0.19 + b * 0.03, ankle.z);
+      foot.rotation.set(
         k * (b * 1.2 - push * 0.25) + brake * 0.3 * this.brakeSide,
         -k * (push * 0.6 + moon * 0.5 * Math.cos(this.phase) + (this.goalie ? 0.15 : 0.08)),
         -push * 0.35 - swing * (k !== this.side ? 0.6 : 0),
       );
-    });
+    }
     this.group.updateMatrixWorld(true);
     this.scrape(pos, s);
   }
@@ -565,37 +540,22 @@ export class Skater implements Player3D {
     this.aim += (THREE.MathUtils.clamp(side, -0.85, 0.85) - this.aim) * this.ease(14);
   }
 
-  /** Visage : il cligne des yeux, se concentre avec le palet, rit ou fait la moue. */
-  private express() {
-    const face = this.faces.live?.morphTargetInfluences;
-    if (!face || !this.faces.near!.visible) return;
-    this.blink -= this.dt;
-    if (this.blink < -0.16) this.blink = 1.6 + Math.random() * 3.4;
-    const busy = this.carried || this.fling > 0 || this.slide > 0.3 || this.brake > 0.3;
-    this.effort +=
-      ((busy ? 0.85 : 0.1) * (1 - this.joy) * (1 - this.sorry) - this.effort) * this.ease(5);
-    face[MOOD.joy] = this.joy;
-    face[MOOD.worry] = this.sorry;
-    face[MOOD.focus] = this.effort;
-    const shut = this.blink < 0 ? Math.sin((-this.blink / 0.16) * Math.PI) : 0;
-    face[MOOD.blink] = shut * (1 - this.joy * 0.5);
-    const rush = smooth(1.5, 6, this.speed);
-    face[MOOD.wind] =
-      rush * (0.8 + 0.25 * Math.sin(this.clock * 11)) * (1 - this.back) +
-      this.joy * 0.35 * Math.sin(this.clock * 15);
-  }
-
   /** Mains sur la crosse, coudes souples, palette posée où le moteur l'a mise. */
   private hold(pos: Vec2, facing: number, hand2: Vec2, blade2: Vec2) {
     const f = V(Math.cos(facing), 0, Math.sin(facing));
     const right = V(-f.z, 0, f.x);
     const drop = this.slide * 0.2;
-    const top = V(hand2.x - pos.x, (this.goalie ? 0.9 : 0.93) - drop, hand2.y - pos.y);
+    const top = V(
+      hand2.x - pos.x,
+      (this.goalie ? 0.9 : 0.86 - 0.07 * smooth(1, 5, this.speed)) - drop,
+      hand2.y - pos.y,
+    );
     const tip = V(blade2.x - pos.x, 0.045, blade2.y - pos.y);
     const local = (o: THREE.Object3D, p: THREE.Vector3) =>
       this.group.worldToLocal(o.localToWorld(p));
-    const wide = this.goalie ? 0.215 : 0.188;
-    const shoulders = [-1, 1].map((k) => local(this.upper, V(0.035, 0.4, k * wide)));
+    const shoulders = [-1, 1].map((k) =>
+      local(this.upper, V(SHOULDER.x, SHOULDER.y, k * SHOULDER.z)),
+    );
     // Dans ses yeux, les épaules restent hors de l'image : on ne voit que ses avant-bras.
     if (this.eyes) for (const sh of shoulders) sh.addScaledVector(f, -0.32).add(V(0, -0.12, 0));
     // Un droitier a la main droite en bas de la crosse et la gauche tout en haut, devant lui.
@@ -647,8 +607,12 @@ export class Skater implements Player3D {
     const heel = tip.clone().addScaledVector(reach, -(BLADE / 2) * this.blade.scale.x * 0.92);
     const along = heel.clone().sub(top);
     const butt = top.clone().addScaledVector(along, -0.11);
-    span(this.shaft, butt, heel, f);
-    span(this.knob, butt, butt.clone().addScaledVector(along, 0.11), f);
+    span(this.shaft, butt, heel, flat);
+    span(this.knob, butt, butt.clone().addScaledVector(along, 0.11), flat);
+    // Manche et embout sont modélisés de 0 à 1, pas centrés.
+    this.shaft.position.copy(butt);
+    this.knob.position.copy(butt);
+    this.blade.scale.z = Math.abs(this.blade.scale.x) * -this.side;
     this.blade.position.copy(tip);
     this.blade.rotation.set(0, -Math.atan2(flat.z, flat.x), tilt, 'YXZ');
 
@@ -712,20 +676,28 @@ export class Skater implements Player3D {
           .addScaledVector(f, -0.35),
       );
       const fore = elbow.clone().sub(wrist).normalize();
-      const cuffEnd = wrist.clone().addScaledVector(fore, 0.13);
-      span(this.cuffs[i]!, wrist.clone().addScaledVector(fore, 0.01), cuffEnd, f, false);
-      this.sleeves[i]!.set(sh, elbow, wrist.clone().addScaledVector(fore, 0.07));
+      const s2 = i === 0 ? 'G' : 'D';
+      const pole = elbowPole(sh, elbow, wrist);
+      // Bras presque tendu : le coude garde un côté, la manche ne se tord pas.
+      pole.addScaledVector(right, k * 0.02).add(V(0, -0.02, 0));
+      this.pose(`bras${s2}`, sh, elbow, pole, false, sh.distanceTo(elbow) / 0.205);
+      this.pose(`avant${s2}`, elbow, wrist, pole, false, elbow.distanceTo(wrist) / 0.204);
       const hand = this.gloves[this.goalie ? (onStick ? 0 : 1) : i]!;
       if (onStick) {
+        // Main du haut : le pouce vers la palette ; main du bas : le pouce vers le haut.
+        const up = i === near ? 0.05 : -0.05;
         span(
           hand,
-          grip.clone().addScaledVector(along, 0.05),
-          grip.clone().addScaledVector(along, -0.05),
+          grip.clone().addScaledVector(along, -up),
+          grip.clone().addScaledVector(along, up),
           fore.negate(),
           false,
         );
-        hand.scale.set(0.86, 0.86, 0.86 * k); // la main gauche est le miroir de la droite
-      } else span(hand, grip, grip.clone().add(UP), f, false);
+        hand.scale.set(0.9, 0.9, k < 0 ? 0.9 : -0.9); // la main droite est le miroir de la gauche
+      } else {
+        span(hand, grip, grip.clone().add(UP), f, false);
+        hand.scale.z = -nearSide * -1;
+      }
       hand.position.copy(grip);
     });
   }
